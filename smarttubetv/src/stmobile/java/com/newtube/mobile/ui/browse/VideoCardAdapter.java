@@ -117,7 +117,11 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     }
 
     public void setStartDragListener(OnStartDragListener listener) {
+        boolean changed = (mStartDragListener == null) != (listener == null);
         mStartDragListener = listener;
+        if (changed && mCompactListMode && getItemCount() > 0) {
+            notifyItemRangeChanged(0, getItemCount(), PAYLOAD_DRAG);
+        }
     }
 
     /**
@@ -230,6 +234,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     private static final Object PAYLOAD_SYNC = new Object();
     /** NEWTUBE(feed-avatars): the card's channel avatar arrived or changed (ChannelAvatars). */
     private static final Object PAYLOAD_AVATAR = new Object();
+    /** ZNIPETUBE: reorder mode unlocked/locked in Downloads list view. */
+    private static final Object PAYLOAD_DRAG = new Object();
 
     @Override
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position,
@@ -238,6 +244,9 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             VideoViewHolder card = (VideoViewHolder) holder;
             if (payloads.contains(PAYLOAD_SYNC)) {
                 card.bindPartial(getItem(position));
+            }
+            if (payloads.contains(PAYLOAD_DRAG)) {
+                card.bindDragHandle(mStartDragListener);
             }
             // A sync can also bring the card its channel (Video.sync after playback).
             card.bindChannelAvatar(mChannelClickListener);

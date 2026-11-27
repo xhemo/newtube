@@ -2,6 +2,7 @@ package com.newtube.mobile.downloads;
 
 import android.content.Context;
 import android.net.Uri;
+import android.os.StatFs;
 
 import androidx.annotation.Nullable;
 
@@ -163,6 +164,50 @@ public final class DownloadsBridge implements VideoDownloads.Handler {
             }
         }
         return -1;
+    }
+
+    public static final class StorageSummary {
+        public final long downloadsBytes;
+        public final long deviceUsedBytes;
+        public final long deviceTotalBytes;
+
+        StorageSummary(long downloadsBytes, long deviceUsedBytes, long deviceTotalBytes) {
+            this.downloadsBytes = downloadsBytes;
+            this.deviceUsedBytes = deviceUsedBytes;
+            this.deviceTotalBytes = deviceTotalBytes;
+        }
+    }
+
+    /** ZNIPETUBE: Computes size of local downloads plus device storage used/total. */
+    public StorageSummary computeStorageSummary() {
+        DownloadStorage storage = new DownloadStorage(mContext);
+        long downloadsBytes = 0;
+        for (DownloadItem item : DownloadRegistry.instance(mContext).items()) {
+            if (item.isDone() && item.outputUri != null) {
+                long size = storage.sizeOf(item.outputUri);
+                if (size > 0) {
+                    downloadsBytes += size;
+                } else if (item.bytesTotal > 0) {
+                    downloadsBytes += item.bytesTotal;
+                }
+            }
+        }
+        long totalBytes = 0;
+        long usedBytes = 0;
+        File dir = storage.statsDir();
+        if (dir == null) {
+            dir = mContext.getFilesDir();
+        }
+        if (dir != null) {
+            try {
+                StatFs stat = new StatFs(dir.getAbsolutePath());
+                totalBytes = stat.getTotalBytes();
+                long avail = stat.getAvailableBytes();
+                usedBytes = Math.max(0L, totalBytes - avail);
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return new StorageSummary(downloadsBytes, usedBytes, totalBytes);
     }
 
     @Override

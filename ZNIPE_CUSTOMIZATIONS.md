@@ -55,4 +55,4 @@ This repository is a fork (`xhemo/newtube`, branch `znipetube`) of `aleixrodrial
 6. **Downloads Sorting, Drag-Reorder & List/Grid View**
    - `smarttubetv/.../DownloadRegistry.java`: persists sort mode (`SORT_NEWEST`, `SORT_OLDEST`, `SORT_TITLE`, `SORT_CUSTOM`), custom drag order, and view mode (`VIEW_GRID`, `VIEW_LIST`)
    - `smarttubetv/.../DownloadMenu.java`: Move to top / up / down actions
-   - `smarttubetv/.../VideoCardAdapter.java`, `item_video_list.xml`, `MobileBrowseActivity.java`, `activity_mobile_browse.xml`: compact Downloads sort/view toolbar, 1-tap "Zuletzt" reset, List ↔ Grid toggle, and `ItemTouchHelper` drag-and-drop reordering (also governs Next/Prev playback order)
+   - `smarttubetv/.../VideoCardAdapter.java`, `item_video_list.xml`, `MobileBrowseActivity.java`, `activity_mobile_browse.xml`: compact Downloads sort/view toolbar, 1-tap "Zuletzt" reset, List ↔ Grid toggle, gated `Sortieren`/`Fertig` reorder unlock toggle (prevents accidental dragging), storage usage summary (`DownloadsBridge.computeStorageSummary`), and `ItemTouchHelper` drag-and-drop reordering (also governs Next/Prev playback order)

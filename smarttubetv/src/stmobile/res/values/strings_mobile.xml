@@ -440,6 +440,10 @@
     <string name="mobile_downloads_move_top">Move to top</string>
     <string name="mobile_downloads_move_up">Move up</string>
     <string name="mobile_downloads_move_down">Move down</string>
+    <string name="mobile_downloads_reorder_unlock">Reorder</string>
+    <string name="mobile_downloads_reorder_done">Done</string>
+    <string name="mobile_downloads_storage_info">Downloads: %1$s · Storage: %2$s / %3$s used</string>
+    <string name="mobile_downloads_storage_downloads_only">Downloads: %1$s</string>
 
     <!-- NEWTUBE(update-flow): the update sheet (Settings > About > Check for updates, the You tab's
          update row) and the notices around it. -->

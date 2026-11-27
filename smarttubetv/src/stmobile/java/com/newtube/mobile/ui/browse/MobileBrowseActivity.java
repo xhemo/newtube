@@ -151,8 +151,11 @@ public class MobileBrowseActivity extends MobileActivity
     private View mDownloadsBar;
     private MaterialButton mDownloadsSortBtn;
     private MaterialButton mDownloadsRecentBtn;
+    private MaterialButton mDownloadsReorderBtn;
     private ImageButton mDownloadsViewBtn;
+    private TextView mDownloadsStorageText;
     private ItemTouchHelper mDownloadsTouchHelper;
+    private boolean mDownloadsReorderMode;
     private boolean mDownloadsDragging;
     private boolean mDownloadsOrderChanged;
     private View mFeedSkeleton;
@@ -309,9 +312,12 @@ public class MobileBrowseActivity extends MobileActivity
         mDownloadsBar = findViewById(R.id.mobile_downloads_bar);
         mDownloadsSortBtn = findViewById(R.id.mobile_downloads_sort_btn);
         mDownloadsRecentBtn = findViewById(R.id.mobile_downloads_recent_btn);
+        mDownloadsReorderBtn = findViewById(R.id.mobile_downloads_reorder_btn);
         mDownloadsViewBtn = findViewById(R.id.mobile_downloads_view_btn);
+        mDownloadsStorageText = findViewById(R.id.mobile_downloads_storage_text);
         mDownloadsSortBtn.setOnClickListener(v -> showDownloadsSortDialog());
         mDownloadsRecentBtn.setOnClickListener(v -> resetDownloadsSortToNewest());
+        mDownloadsReorderBtn.setOnClickListener(v -> toggleDownloadsReorderMode());
         mDownloadsViewBtn.setOnClickListener(v -> toggleDownloadsViewMode());
         mFeedSkeleton = findViewById(R.id.mobile_feed_skeleton);
         setupSwipeRefresh();
@@ -1655,6 +1661,9 @@ public class MobileBrowseActivity extends MobileActivity
 
     private void syncDownloadsBarAndLayout() {
         boolean downloads = isDownloadsSectionShowing();
+        if (!downloads) {
+            mDownloadsReorderMode = false;
+        }
         boolean listView = downloads && isDownloadsListView();
         if (mDownloadsBar != null) {
             mDownloadsBar.setVisibility(downloads ? View.VISIBLE : View.GONE);
@@ -1662,18 +1671,62 @@ public class MobileBrowseActivity extends MobileActivity
                 int sortMode = DownloadRegistry.instance(this).getSortMode();
                 mDownloadsSortBtn.setText(sortLabelRes(sortMode));
                 mDownloadsRecentBtn.setVisibility(sortMode == DownloadRegistry.SORT_NEWEST ? View.GONE : View.VISIBLE);
+                syncReorderButtonStyle();
                 mDownloadsViewBtn.setImageResource(listView
                         ? R.drawable.ic_downloads_view_grid : R.drawable.ic_downloads_view_list);
                 mDownloadsViewBtn.setContentDescription(getString(listView
                         ? R.string.mobile_downloads_view_grid : R.string.mobile_downloads_view_list));
+                refreshDownloadsStorageSummary();
             }
         }
         if (mAdapter != null) {
             mAdapter.setCompactListMode(listView);
-            mAdapter.setStartDragListener(listView && mDownloadsTouchHelper != null
+            mAdapter.setStartDragListener(listView && mDownloadsReorderMode && mDownloadsTouchHelper != null
                     ? mDownloadsTouchHelper::startDrag : null);
         }
         updateGridSpanCount(listView ? 1 : computeSpanCount());
+    }
+
+    private void syncReorderButtonStyle() {
+        if (mDownloadsReorderBtn == null) {
+            return;
+        }
+        int bgColor = getColorInt(mDownloadsReorderMode
+                ? R.color.mobile_color_inverse_surface : R.color.mobile_color_subscribed_button);
+        int fgColor = getColorInt(mDownloadsReorderMode
+                ? R.color.mobile_color_on_inverse_surface : R.color.mobile_color_on_surface);
+        mDownloadsReorderBtn.setText(mDownloadsReorderMode
+                ? R.string.mobile_downloads_reorder_done : R.string.mobile_downloads_reorder_unlock);
+        mDownloadsReorderBtn.setIconResource(mDownloadsReorderMode
+                ? R.drawable.ic_mobile_check : R.drawable.ic_downloads_drag_handle);
+        mDownloadsReorderBtn.setBackgroundTintList(android.content.res.ColorStateList.valueOf(bgColor));
+        mDownloadsReorderBtn.setTextColor(fgColor);
+        mDownloadsReorderBtn.setIconTint(android.content.res.ColorStateList.valueOf(fgColor));
+    }
+
+    private void toggleDownloadsReorderMode() {
+        mDownloadsReorderMode = !mDownloadsReorderMode;
+        syncDownloadsBarAndLayout();
+    }
+
+    private void refreshDownloadsStorageSummary() {
+        if (mDownloadsStorageText == null || !isDownloadsSectionShowing()) {
+            return;
+        }
+        android.os.AsyncTask.THREAD_POOL_EXECUTOR.execute(() -> {
+            DownloadsBridge.StorageSummary summary = DownloadsBridge.instance(this).computeStorageSummary();
+            String dlSize = com.newtube.mobile.downloads.DownloadOptions.formatBytes(summary.downloadsBytes);
+            String usedSize = com.newtube.mobile.downloads.DownloadOptions.formatBytes(summary.deviceUsedBytes);
+            String totalSize = com.newtube.mobile.downloads.DownloadOptions.formatBytes(summary.deviceTotalBytes);
+            String text = summary.deviceTotalBytes > 0
+                    ? getString(R.string.mobile_downloads_storage_info, dlSize, usedSize, totalSize)
+                    : getString(R.string.mobile_downloads_storage_downloads_only, dlSize);
+            runOnUiThread(() -> {
+                if (!isDestroyed() && mDownloadsStorageText != null) {
+                    mDownloadsStorageText.setText(text);
+                }
+            });
+        });
     }
 
     private static int sortLabelRes(int sortMode) {
@@ -1746,7 +1799,7 @@ public class MobileBrowseActivity extends MobileActivity
         mDownloadsTouchHelper = new ItemTouchHelper(new ItemTouchHelper.Callback() {
             @Override
             public int getMovementFlags(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
-                if (!isDownloadsSectionShowing()) {
+                if (!isDownloadsSectionShowing() || !mDownloadsReorderMode) {
                     return 0;
                 }
                 int dragFlags = isDownloadsListView()
@@ -1757,7 +1810,7 @@ public class MobileBrowseActivity extends MobileActivity
 
             @Override
             public boolean isLongPressDragEnabled() {
-                return false;
+                return isDownloadsSectionShowing() && mDownloadsReorderMode && !isDownloadsListView();
             }
 
             @Override
@@ -1847,6 +1900,7 @@ public class MobileBrowseActivity extends MobileActivity
         } else {
             mPresenter.refresh(false);
         }
+        refreshDownloadsStorageSummary();
     }
 
     /** The Downloads tab with nothing in it: say what the tab is for instead of a blank grid. */

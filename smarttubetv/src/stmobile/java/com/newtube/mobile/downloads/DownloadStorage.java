@@ -152,6 +152,11 @@ final class DownloadStorage {
     }
 
     @Nullable
+    File statsDir() {
+        return privateMediaDir();
+    }
+
+    @Nullable
     private File privateMediaDir() {
         File dir = mContext.getExternalFilesDir(PRIVATE_EXT_DIR);
         if (dir == null) {
