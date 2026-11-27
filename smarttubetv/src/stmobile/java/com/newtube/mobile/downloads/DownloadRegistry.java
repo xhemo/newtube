@@ -50,6 +50,7 @@ public final class DownloadRegistry {
     public static final int SORT_TITLE = 2;
     public static final int SORT_CUSTOM = 3;
     public static final int SORT_SHUFFLE = 4;
+    public static final int SORT_TITLE_DESC = 5;
 
     public static final int VIEW_GRID = 0;
     public static final int VIEW_LIST = 1;
@@ -127,6 +128,13 @@ public final class DownloadRegistry {
                     String ta = a.title != null ? a.title : "";
                     String tb = b.title != null ? b.title : "";
                     return String.CASE_INSENSITIVE_ORDER.compare(ta, tb);
+                });
+                return result;
+            case SORT_TITLE_DESC:
+                java.util.Collections.sort(result, (a, b) -> {
+                    String ta = a.title != null ? a.title : "";
+                    String tb = b.title != null ? b.title : "";
+                    return String.CASE_INSENSITIVE_ORDER.compare(tb, ta);
                 });
                 return result;
             case SORT_CUSTOM:

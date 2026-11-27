@@ -10,6 +10,8 @@ import android.graphics.drawable.AnimationDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -17,7 +19,10 @@ import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -152,9 +157,14 @@ public class MobileBrowseActivity extends MobileActivity
     private SwipeRefreshLayout mContentSwipe;
     private View mDownloadsBar;
     private View mDownloadsNormalRow;
+    private View mDownloadsSearchRow;
     private View mDownloadsReorderRow;
     private View mDownloadsSelectRow;
     private MaterialButton mDownloadsSortBtn;
+    private ImageButton mDownloadsSearchBtn;
+    private ImageButton mDownloadsSearchBackBtn;
+    private EditText mDownloadsSearchInput;
+    private ImageButton mDownloadsSearchClearBtn;
     private ImageButton mDownloadsShuffleBtn;
     private ImageButton mDownloadsViewBtn;
     private ImageButton mDownloadsMoreBtn;
@@ -167,6 +177,9 @@ public class MobileBrowseActivity extends MobileActivity
     private ItemTouchHelper mDownloadsTouchHelper;
     private boolean mDownloadsReorderMode;
     private boolean mDownloadsSelectMode;
+    private boolean mDownloadsSearchMode;
+    private String mDownloadsSearchQuery = "";
+    private boolean mIgnoreSearchTextChanges;
     private final java.util.Set<String> mSelectedDownloadIds = new java.util.LinkedHashSet<>();
     private boolean mDownloadsDragging;
     private boolean mDownloadsOrderChanged;
@@ -323,9 +336,14 @@ public class MobileBrowseActivity extends MobileActivity
         mContentSwipe = findViewById(R.id.mobile_content_swipe);
         mDownloadsBar = findViewById(R.id.mobile_downloads_bar);
         mDownloadsNormalRow = findViewById(R.id.mobile_downloads_normal_row);
+        mDownloadsSearchRow = findViewById(R.id.mobile_downloads_search_row);
         mDownloadsReorderRow = findViewById(R.id.mobile_downloads_reorder_row);
         mDownloadsSelectRow = findViewById(R.id.mobile_downloads_select_row);
         mDownloadsSortBtn = findViewById(R.id.mobile_downloads_sort_btn);
+        mDownloadsSearchBtn = findViewById(R.id.mobile_downloads_search_btn);
+        mDownloadsSearchBackBtn = findViewById(R.id.mobile_downloads_search_back_btn);
+        mDownloadsSearchInput = findViewById(R.id.mobile_downloads_search_input);
+        mDownloadsSearchClearBtn = findViewById(R.id.mobile_downloads_search_clear_btn);
         mDownloadsShuffleBtn = findViewById(R.id.mobile_downloads_shuffle_btn);
         mDownloadsViewBtn = findViewById(R.id.mobile_downloads_view_btn);
         mDownloadsMoreBtn = findViewById(R.id.mobile_downloads_more_btn);
@@ -336,6 +354,36 @@ public class MobileBrowseActivity extends MobileActivity
         mDownloadsSelectCloseBtn = findViewById(R.id.mobile_downloads_select_close_btn);
         mDownloadsStorageText = findViewById(R.id.mobile_downloads_storage_text);
         mDownloadsSortBtn.setOnClickListener(v -> showDownloadsSortDialog());
+        mDownloadsSearchBtn.setOnClickListener(v -> enterDownloadsSearchMode());
+        mDownloadsSearchBackBtn.setOnClickListener(v -> exitDownloadsSearchMode());
+        mDownloadsSearchClearBtn.setOnClickListener(v -> mDownloadsSearchInput.setText(""));
+        mDownloadsSearchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (mIgnoreSearchTextChanges) {
+                    return;
+                }
+                String raw = s != null ? s.toString() : "";
+                mDownloadsSearchClearBtn.setVisibility(raw.isEmpty() ? View.GONE : View.VISIBLE);
+                mDownloadsSearchQuery = raw.trim();
+                applyDownloadsSearchFilter();
+            }
+        });
+        mDownloadsSearchInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                hideDownloadsSearchKeyboard();
+                return true;
+            }
+            return false;
+        });
         mDownloadsShuffleBtn.setOnClickListener(v -> shuffleDownloads());
         mDownloadsViewBtn.setOnClickListener(v -> toggleDownloadsViewMode());
         mDownloadsMoreBtn.setOnClickListener(this::showDownloadsMoreMenu);
@@ -1698,9 +1746,23 @@ public class MobileBrowseActivity extends MobileActivity
         if (!downloads) {
             mDownloadsReorderMode = false;
             mDownloadsSelectMode = false;
+            mDownloadsSearchMode = false;
+            mDownloadsSearchQuery = "";
             mSelectedDownloadIds.clear();
-        } else if (mDownloadsSelectMode) {
-            mDownloadsReorderMode = false;
+            if (mDownloadsSearchInput != null && mDownloadsSearchInput.getText().length() > 0) {
+                mIgnoreSearchTextChanges = true;
+                mDownloadsSearchInput.setText("");
+                mIgnoreSearchTextChanges = false;
+            }
+            if (mDownloadsSearchClearBtn != null) {
+                mDownloadsSearchClearBtn.setVisibility(View.GONE);
+            }
+            hideDownloadsSearchKeyboard();
+        } else if (mDownloadsSelectMode || mDownloadsReorderMode) {
+            mDownloadsSearchMode = false;
+            if (mDownloadsSelectMode) {
+                mDownloadsReorderMode = false;
+            }
         }
         boolean listView = downloads && isDownloadsListView();
         if (mDownloadsBar != null) {
@@ -1708,13 +1770,17 @@ public class MobileBrowseActivity extends MobileActivity
             if (downloads) {
                 boolean hasItems = !DownloadRegistry.instance(this).items().isEmpty();
                 mDownloadsNormalRow.setVisibility(!mDownloadsReorderMode && !mDownloadsSelectMode
-                        ? View.VISIBLE : View.GONE);
+                        && !mDownloadsSearchMode ? View.VISIBLE : View.GONE);
+                mDownloadsSearchRow.setVisibility(mDownloadsSearchMode && !mDownloadsReorderMode
+                        && !mDownloadsSelectMode ? View.VISIBLE : View.GONE);
                 mDownloadsReorderRow.setVisibility(mDownloadsReorderMode && !mDownloadsSelectMode
                         ? View.VISIBLE : View.GONE);
                 mDownloadsSelectRow.setVisibility(mDownloadsSelectMode ? View.VISIBLE : View.GONE);
 
                 int sortMode = DownloadRegistry.instance(this).getSortMode();
                 mDownloadsSortBtn.setText(sortLabelRes(sortMode));
+                mDownloadsSearchBtn.setEnabled(hasItems);
+                mDownloadsSearchBtn.setAlpha(hasItems ? 1f : 0.4f);
                 mDownloadsShuffleBtn.setEnabled(hasItems);
                 mDownloadsShuffleBtn.setAlpha(hasItems ? 1f : 0.4f);
                 mDownloadsViewBtn.setImageResource(listView
@@ -1737,6 +1803,104 @@ public class MobileBrowseActivity extends MobileActivity
                     && mDownloadsTouchHelper != null ? mDownloadsTouchHelper::startDrag : null);
         }
         updateGridSpanCount(listView ? 1 : computeSpanCount());
+    }
+
+    private void enterDownloadsSearchMode() {
+        if (DownloadRegistry.instance(this).items().isEmpty()) {
+            return;
+        }
+        mDownloadsReorderMode = false;
+        mDownloadsSelectMode = false;
+        mDownloadsSearchMode = true;
+        mSelectedDownloadIds.clear();
+        syncDownloadsBarAndLayout();
+        if (mDownloadsSearchInput != null) {
+            mDownloadsSearchInput.requestFocus();
+            mDownloadsSearchInput.post(() -> {
+                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.showSoftInput(mDownloadsSearchInput, InputMethodManager.SHOW_IMPLICIT);
+                }
+            });
+        }
+    }
+
+    private void exitDownloadsSearchMode() {
+        boolean hadQuery = !mDownloadsSearchQuery.isEmpty();
+        mDownloadsSearchMode = false;
+        mDownloadsSearchQuery = "";
+        if (mDownloadsSearchInput != null) {
+            mIgnoreSearchTextChanges = true;
+            mDownloadsSearchInput.setText("");
+            mIgnoreSearchTextChanges = false;
+        }
+        if (mDownloadsSearchClearBtn != null) {
+            mDownloadsSearchClearBtn.setVisibility(View.GONE);
+        }
+        hideDownloadsSearchKeyboard();
+        syncDownloadsBarAndLayout();
+        if (hadQuery) {
+            applyDownloadsSearchFilter();
+        }
+    }
+
+    private void hideDownloadsSearchKeyboard() {
+        if (mDownloadsSearchInput == null) {
+            return;
+        }
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(mDownloadsSearchInput.getWindowToken(), 0);
+        }
+        mDownloadsSearchInput.clearFocus();
+    }
+
+    private void applyDownloadsSearchFilter() {
+        if (!isDownloadsSectionShowing()) {
+            return;
+        }
+        List<Video> all = DownloadsBridge.instance(this).listSectionVideos();
+        List<Video> filtered = filterDownloadsVideos(all, mDownloadsSearchQuery);
+        mCurrentVideos.clear();
+        mCurrentVideos.addAll(filtered);
+        hideError();
+        submitFeed(false);
+        if (mCurrentVideos.isEmpty()) {
+            showDownloadsEmptyState();
+        } else {
+            setSkeletonVisible(false);
+        }
+    }
+
+    private static List<Video> filterDownloadsVideos(List<Video> source, String query) {
+        if (source == null || source.isEmpty() || query == null || query.isEmpty()) {
+            return source != null ? new ArrayList<>(source) : new ArrayList<>();
+        }
+        String[] tokens = query.toLowerCase(java.util.Locale.ROOT).split("\\s+");
+        List<Video> result = new ArrayList<>();
+        for (Video video : source) {
+            if (video == null) {
+                continue;
+            }
+            String title = video.getTitle() != null
+                    ? video.getTitle().toLowerCase(java.util.Locale.ROOT) : "";
+            String author = video.getAuthor() != null
+                    ? video.getAuthor().toLowerCase(java.util.Locale.ROOT) : "";
+            boolean matchesAll = true;
+            for (String token : tokens) {
+                if (token.isEmpty()) {
+                    continue;
+                }
+                if (!title.contains(token) && !author.contains(token)) {
+                    matchesAll = false;
+                    break;
+                }
+            }
+            if (matchesAll) {
+                result.add(video);
+            }
+        }
+        return result;
     }
 
     private void syncDownloadsSelectionHeader() {
@@ -1936,6 +2100,8 @@ public class MobileBrowseActivity extends MobileActivity
                 return R.string.mobile_downloads_sort_oldest;
             case DownloadRegistry.SORT_TITLE:
                 return R.string.mobile_downloads_sort_alpha;
+            case DownloadRegistry.SORT_TITLE_DESC:
+                return R.string.mobile_downloads_sort_alpha_desc;
             case DownloadRegistry.SORT_SHUFFLE:
                 return R.string.mobile_downloads_sort_shuffle;
             case DownloadRegistry.SORT_CUSTOM:
@@ -1953,13 +2119,15 @@ public class MobileBrowseActivity extends MobileActivity
                 DownloadRegistry.SORT_NEWEST,
                 DownloadRegistry.SORT_OLDEST,
                 DownloadRegistry.SORT_TITLE,
+                DownloadRegistry.SORT_TITLE_DESC,
                 DownloadRegistry.SORT_SHUFFLE,
                 DownloadRegistry.SORT_CUSTOM
         };
         String[] labels = {
-                getString(R.string.mobile_downloads_sort_newest),
-                getString(R.string.mobile_downloads_sort_oldest),
-                getString(R.string.mobile_downloads_sort_alpha),
+                getString(R.string.mobile_downloads_sort_opt_newest),
+                getString(R.string.mobile_downloads_sort_opt_oldest),
+                getString(R.string.mobile_downloads_sort_opt_alpha_asc),
+                getString(R.string.mobile_downloads_sort_opt_alpha_desc),
                 getString(R.string.mobile_downloads_sort_shuffle),
                 getString(R.string.mobile_downloads_sort_custom)
         };
@@ -2094,6 +2262,12 @@ public class MobileBrowseActivity extends MobileActivity
             return;
         }
 
+        if (!mDownloadsSearchQuery.isEmpty()) {
+            applyDownloadsSearchFilter();
+            refreshDownloadsStorageSummary();
+            return;
+        }
+
         List<DownloadItem> items = DownloadRegistry.instance(this).itemsSorted();
         boolean sameSet = items.size() == mCurrentVideos.size();
         if (sameSet) {
@@ -2142,7 +2316,8 @@ public class MobileBrowseActivity extends MobileActivity
         mContentGrid.setVisibility(View.GONE);
         mErrorContainer.setVisibility(View.VISIBLE);
         mErrorIcon.setVisibility(View.VISIBLE);
-        mErrorMessage.setText(R.string.mobile_downloads_empty);
+        mErrorMessage.setText(mDownloadsSearchQuery.isEmpty()
+                ? R.string.mobile_downloads_empty : R.string.mobile_downloads_search_empty);
         mErrorAction.setVisibility(View.GONE);
         mErrorAction.setTag(null);
     }
@@ -2532,6 +2707,10 @@ public class MobileBrowseActivity extends MobileActivity
             exitDownloadsReorderMode();
             return;
         }
+        if (mDownloadsSearchMode && isDownloadsSectionShowing()) {
+            exitDownloadsSearchMode();
+            return;
+        }
 
         // A grid section opened from a You-panel row: back returns to the panel (its natural
         // parent surface), like YouTube's You-tab sub-screens.
@@ -2716,6 +2895,11 @@ public class MobileBrowseActivity extends MobileActivity
             com.liskovsoft.smartyoutubetv2.common.misc.NetPath.log("feed-grid section=" + mCurrentSectionId
                     + " action=" + group.getAction() + " in=" + (group.getVideos() != null ? group.getVideos().size() : 0)
                     + " size=" + mCurrentVideos.size());
+            if (isDownloadsSectionShowing() && !mDownloadsSearchQuery.isEmpty()) {
+                List<Video> filtered = filterDownloadsVideos(mCurrentVideos, mDownloadsSearchQuery);
+                mCurrentVideos.clear();
+                mCurrentVideos.addAll(filtered);
+            }
             submitFeed(staleSwap);
             checkFeedRunway();
 

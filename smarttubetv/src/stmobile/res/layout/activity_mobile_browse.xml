@@ -122,32 +122,88 @@
                 android:layout_weight="1" />
 
             <ImageButton
+                android:id="@+id/mobile_downloads_search_btn"
+                android:layout_width="38dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mobile_downloads_search"
+                android:padding="7dp"
+                android:src="@drawable/ic_mobile_search" />
+
+            <ImageButton
                 android:id="@+id/mobile_downloads_shuffle_btn"
-                android:layout_width="40dp"
+                android:layout_width="38dp"
                 android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/mobile_downloads_sort_shuffle"
-                android:padding="9dp"
+                android:padding="8dp"
                 android:src="@drawable/ic_player_shuffle"
                 app:tint="@color/mobile_color_on_surface" />
 
             <ImageButton
                 android:id="@+id/mobile_downloads_view_btn"
-                android:layout_width="40dp"
+                android:layout_width="38dp"
                 android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/mobile_downloads_view_list"
-                android:padding="8dp"
+                android:padding="7dp"
                 android:src="@drawable/ic_downloads_view_list" />
 
             <ImageButton
                 android:id="@+id/mobile_downloads_more_btn"
-                android:layout_width="40dp"
+                android:layout_width="38dp"
                 android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/mobile_downloads_more"
-                android:padding="8dp"
+                android:padding="7dp"
                 android:src="@drawable/ic_mobile_more_vert" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/mobile_downloads_search_row"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/mobile_downloads_search_back_btn"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mobile_downloads_search_back"
+                android:padding="8dp"
+                android:src="@drawable/ic_mobile_back_arrow" />
+
+            <EditText
+                android:id="@+id/mobile_downloads_search_input"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:background="@drawable/mobile_search_field_background"
+                android:hint="@string/mobile_downloads_search_hint"
+                android:imeOptions="actionSearch"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:maxLines="1"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/mobile_color_on_surface"
+                android:textColorHint="@color/mobile_color_on_surface_secondary"
+                android:textSize="14sp" />
+
+            <ImageButton
+                android:id="@+id/mobile_downloads_search_clear_btn"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mobile_downloads_search_clear"
+                android:padding="9dp"
+                android:src="@drawable/ic_sheet_close"
+                android:visibility="gone" />
 
         </LinearLayout>
 
