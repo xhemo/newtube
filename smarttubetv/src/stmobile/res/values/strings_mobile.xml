@@ -37,7 +37,7 @@
     <string name="mobile_playlist_dl_nothing_new">All videos in this playlist are already downloaded</string>
     <string name="mobile_playlist_dl_no_videos">No downloadable videos in this playlist</string>
     <string name="mobile_playlist_dl_start">Download</string>
-    <string name="mobile_playlist_dl_quality_best">Best available (up to 1080p)</string>
+    <string name="mobile_playlist_dl_quality_best">Best available</string>
     <string name="mobile_playlist_dl_progress_title">Downloading playlist</string>
     <string name="mobile_playlist_dl_overall">Video %1$d of %2$d · %3$d done</string>
     <string name="mobile_playlist_dl_failed_count">%1$d failed</string>

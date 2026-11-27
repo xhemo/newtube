@@ -2,6 +2,7 @@ package com.newtube.mobile.downloads;
 
 import android.content.Context;
 import android.media.MediaMuxer;
+import android.os.Build;
 import android.util.Log;
 
 import androidx.annotation.Nullable;
@@ -213,7 +214,8 @@ final class DownloadJob {
 
         // ZNIPETUBE: deferred batch downloads pick their video/audio itags right when their turn comes.
         if (mItem.videoItag == null && mItem.kind == DownloadOption.KIND_VIDEO) {
-            List<DownloadOption> options = DownloadOptions.build(info.getAdaptiveFormats(), info.getUrlFormats());
+            List<DownloadOption> options = DownloadOptions.build(
+                    info.getAdaptiveFormats(), info.getUrlFormats(), Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q);
             DownloadOption picked = DownloadOptions.pickVideoForMaxHeight(options, mItem.targetMaxHeight);
             if (picked == null) {
                 throw new StreamFetcher.UrlRefusedException(0);

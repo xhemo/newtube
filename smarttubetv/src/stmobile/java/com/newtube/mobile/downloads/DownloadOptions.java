@@ -33,10 +33,17 @@ public final class DownloadOptions {
 
     public static List<DownloadOption> build(@Nullable List<MediaFormat> adaptiveFormats,
                                              @Nullable List<MediaFormat> urlFormats) {
+        return build(adaptiveFormats, urlFormats, false);
+    }
+
+    /** ZNIPETUBE: Builds downloadable MP4/M4A rungs, optionally allowing MP4-muxable AV1 (API 29+). */
+    public static List<DownloadOption> build(@Nullable List<MediaFormat> adaptiveFormats,
+                                             @Nullable List<MediaFormat> urlFormats,
+                                             boolean allowAv1) {
         List<DownloadOption> result = new ArrayList<>();
 
         MediaFormat audio = pickAudio(adaptiveFormats);
-        Map<Integer, MediaFormat> videoByHeight = pickVideoRungs(adaptiveFormats);
+        Map<Integer, MediaFormat> videoByHeight = pickVideoRungs(adaptiveFormats, allowAv1);
 
         if (audio != null && !videoByHeight.isEmpty()) {
             for (Map.Entry<Integer, MediaFormat> entry : videoByHeight.entrySet()) {
@@ -143,8 +150,8 @@ public final class DownloadOptions {
         return best;
     }
 
-    /** Highest-bitrate H.264 track per height, tallest first. */
-    static Map<Integer, MediaFormat> pickVideoRungs(@Nullable List<MediaFormat> formats) {
+    /** Highest-ranked MP4 video track (avc1 > hevc > av1, then bitrate) per height, tallest first. */
+    static Map<Integer, MediaFormat> pickVideoRungs(@Nullable List<MediaFormat> formats, boolean allowAv1) {
         TreeMap<Integer, MediaFormat> byHeight = new TreeMap<>(Collections.reverseOrder());
 
         if (formats == null) {
@@ -152,12 +159,15 @@ public final class DownloadOptions {
         }
 
         for (MediaFormat format : formats) {
-            if (!isAvcVideo(format) || format.getHeight() <= 0 || format.isOtf()) {
+            int rank = videoCodecRank(format, allowAv1);
+            if (rank <= 0 || format.getHeight() <= 0 || format.isOtf()) {
                 continue;
             }
 
             MediaFormat current = byHeight.get(format.getHeight());
-            if (current == null || bitrateOf(format) > bitrateOf(current)) {
+            int currentRank = current != null ? videoCodecRank(current, allowAv1) : -1;
+            if (current == null || rank > currentRank
+                    || (rank == currentRank && bitrateOf(format) > bitrateOf(current))) {
                 byHeight.put(format.getHeight(), format);
             }
         }
@@ -187,9 +197,24 @@ public final class DownloadOptions {
         return result;
     }
 
+    static int videoCodecRank(MediaFormat format, boolean allowAv1) {
+        if (format.getUrl() == null || !mimeStartsWith(format, "video/mp4")) {
+            return 0;
+        }
+        if (mimeContains(format, "avc1")) {
+            return 3;
+        }
+        if (mimeContains(format, "hvc1") || mimeContains(format, "hev1")) {
+            return 2;
+        }
+        if (allowAv1 && mimeContains(format, "av01")) {
+            return 1;
+        }
+        return 0;
+    }
+
     static boolean isAvcVideo(MediaFormat format) {
-        return format.getUrl() != null && mimeStartsWith(format, "video/mp4")
-                && mimeContains(format, "avc1");
+        return videoCodecRank(format, false) == 3;
     }
 
     static boolean isAacAudio(MediaFormat format) {

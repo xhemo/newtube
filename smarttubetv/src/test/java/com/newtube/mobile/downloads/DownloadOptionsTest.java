@@ -266,4 +266,34 @@ public class DownloadOptionsTest {
         assertEquals(120 + ".mp4".length(), DownloadOptions.fileNameFor(longTitle, "abc", "mp4").length());
         assertFalse(DownloadOptions.fileNameFor("a\tb\nc:d|e", "abc", "mp4").matches(".*[\\t\\n:|].*"));
     }
+
+    @Test
+    public void picksMp4Av1OrHevc1080pWhenAvcStopsAt720pAndRespectsMaxHeight() {
+        FakeMediaFormat avc720 = FakeMediaFormat.video("136", 720, 1_200_000, 60_000_000);
+        FakeMediaFormat av1_1080 = new FakeMediaFormat("399", "video/mp4; codecs=\"av01.0.08M.08\"",
+                1080, 1_800_000, 90_000_000).label("1080p");
+        FakeMediaFormat hevc_1440 = new FakeMediaFormat("999", "video/mp4; codecs=\"hvc1.1.6.L123.B0\"",
+                1440, 4_000_000, 180_000_000).label("1440p");
+        List<MediaFormat> adaptive = Arrays.asList(avc720, av1_1080, hevc_1440, AAC);
+
+        List<DownloadOption> options = DownloadOptions.build(adaptive, null, true);
+        DownloadOption capped1080 = DownloadOptions.pickVideoForMaxHeight(options, 1080);
+        DownloadOption uncapped = DownloadOptions.pickVideoForMaxHeight(options, 0);
+
+        assertEquals(1080, capped1080.height);
+        assertSame(av1_1080, capped1080.video);
+        assertEquals(1440, uncapped.height);
+        assertSame(hevc_1440, uncapped.video);
+    }
+
+    @Test
+    public void prefersAvcOverAv1AtSameResolution() {
+        FakeMediaFormat avc1080 = FakeMediaFormat.video("137", 1080, 2_000_000, 100_000_000);
+        FakeMediaFormat av1_1080 = new FakeMediaFormat("399", "video/mp4; codecs=\"av01.0.08M.08\"",
+                1080, 3_000_000, 150_000_000).label("1080p");
+        List<MediaFormat> adaptive = Arrays.asList(av1_1080, avc1080, AAC);
+
+        List<DownloadOption> options = DownloadOptions.build(adaptive, null, true);
+        assertSame(avc1080, DownloadOptions.pickVideoForMaxHeight(options, 1080).video);
+    }
 }

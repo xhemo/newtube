@@ -37,9 +37,10 @@ import io.reactivex.rxjava3.disposables.Disposable;
 public final class PlaylistBatchDownloader {
     private static final int MAX_CONTINUATION_PAGES = 25;
     private static final int[] QUALITY_HEIGHTS = {0, 1080, 720, 480, 360};
-    private static final int DEFAULT_QUALITY_INDEX = 2; // 720p
+    private static final int DEFAULT_MAX_HEIGHT = 1080;
+    private static final int DEFAULT_QUALITY_INDEX = 1; // 1080p
     static final String PREFS_NAME = "znipe_download_prefs";
-    private static final String KEY_PREFERRED_MAX_HEIGHT = "preferred_max_height";
+    private static final String KEY_PREFERRED_MAX_HEIGHT = "preferred_max_height_v2";
 
     private static final List<DownloadItem> sActiveBatch = new ArrayList<>();
     @Nullable private static String sActiveTitle;
@@ -50,7 +51,7 @@ public final class PlaylistBatchDownloader {
     public static int getPreferredMaxHeight(Context context) {
         return context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getInt(KEY_PREFERRED_MAX_HEIGHT, 720);
+                .getInt(KEY_PREFERRED_MAX_HEIGHT, DEFAULT_MAX_HEIGHT);
     }
 
     private static void savePreferredMaxHeight(Context context, int maxHeight) {
@@ -218,11 +219,19 @@ public final class PlaylistBatchDownloader {
                 "480p",
                 "360p"
         };
-        final int[] selected = {DEFAULT_QUALITY_INDEX};
+        int preferredHeight = getPreferredMaxHeight(activity);
+        int initialIndex = DEFAULT_QUALITY_INDEX;
+        for (int i = 0; i < QUALITY_HEIGHTS.length; i++) {
+            if (QUALITY_HEIGHTS[i] == preferredHeight) {
+                initialIndex = i;
+                break;
+            }
+        }
+        final int[] selected = {initialIndex};
 
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity, R.style.MobileCastCodeDialog)
                 .setTitle(activity.getString(R.string.mobile_playlist_dl_pick_title, toDownload.size()))
-                .setSingleChoiceItems(labels, DEFAULT_QUALITY_INDEX, (dialog, which) -> selected[0] = which)
+                .setSingleChoiceItems(labels, initialIndex, (dialog, which) -> selected[0] = which)
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.mobile_playlist_dl_start, (dialog, which) -> {
                     int maxHeight = QUALITY_HEIGHTS[selected[0]];

@@ -49,7 +49,7 @@ This repository is a fork (`xhemo/newtube`, branch `znipetube`) of `aleixrodrial
 5. **Playlist Batch Video Download & Auto-Sync**
    - `smarttubetv/.../PlaylistBatchDownloader.java` + `dialog_playlist_download_progress.xml`
    - `smarttubetv/.../PlaylistHeaderAdapter.java`, `MobileChannelUploadsActivity.java`, `item_mobile_playlist_header.xml`: Download button in playlist header
-   - `smarttubetv/.../DownloadItem.java`, `DownloadOptions.java`, `DownloadJob.java`: deferred format resolution (`targetMaxHeight`) so each queued video resolves fresh URLs right when its turn comes
+   - `smarttubetv/.../DownloadItem.java`, `DownloadOptions.java`, `DownloadJob.java`: deferred format resolution (`targetMaxHeight`, default `1080p`), prefers H.264 `avc1` and falls back to MP4-muxable HEVC (`hvc1`/`hev1`) or AV1 (`av01`, API 29+) when `avc1` stops at 720p
    - `common/.../AppDialogUtil.java`, `VideoMenuPresenter.java`, `MediaServiceManager.java`, `DownloadsBridge.java`: auto-enqueues video download when saved to a playlist, and deletes matching local download in background when removed from a playlist
 
 6. **Downloads Sorting, Shuffle, Search, Drag-Reorder, Multi-Select & List/Grid View**

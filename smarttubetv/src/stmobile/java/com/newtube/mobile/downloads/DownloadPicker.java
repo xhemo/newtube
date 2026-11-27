@@ -2,6 +2,7 @@ package com.newtube.mobile.downloads;
 
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -72,7 +73,8 @@ public final class DownloadPicker {
             return;
         }
 
-        List<DownloadOption> options = DownloadOptions.build(info.getAdaptiveFormats(), info.getUrlFormats());
+        List<DownloadOption> options = DownloadOptions.build(
+                info.getAdaptiveFormats(), info.getUrlFormats(), Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q);
         if (options.isEmpty()) {
             MobileSnackbar.show(context, R.string.mobile_download_unavailable);
             return;
