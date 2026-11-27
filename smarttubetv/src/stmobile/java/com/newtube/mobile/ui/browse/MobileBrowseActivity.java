@@ -55,6 +55,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.YTSignInPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AccountSettingsPresenter;
@@ -1479,10 +1480,22 @@ public class MobileBrowseActivity extends MobileActivity
 
         // NEWTUBE(downloads): a card that is still downloading (or failed) has no file to play
         // yet - its tap opens the download's own menu (cancel / retry / delete). A finished one
-        // carries its local file and goes through the ordinary play route below.
+        // plays inside the docked mini-player first without opening the watch page until tapped.
         DownloadItem download = DownloadsBridge.instance(this).itemFor(video);
         if (download != null && !download.isDone()) {
             DownloadMenu.show(this, download);
+            return;
+        }
+
+        if (isDownloadsSectionShowing() && video.isDownloadPlayback()) {
+            com.newtube.mobile.ui.playback.PlayerTransitionBridge.clear();
+            mPresenter.onVideoItemSelected(video);
+            if (MiniPlayerBridge.isActive() && PlaybackPresenter.instance(this).openVideoInMiniPlayer(video)) {
+                mMiniPlayerBar.postDelayed(this::onMiniPlayerTick, 150);
+                return;
+            }
+            MiniPlayerBridge.requestStartMinimized();
+            mPresenter.onVideoItemClicked(video);
             return;
         }
 
@@ -2015,63 +2028,12 @@ public class MobileBrowseActivity extends MobileActivity
     }
 
     private void showDownloadsDeleteConfirmDialog(List<String> targetDownloadIds) {
-        if (targetDownloadIds == null || targetDownloadIds.isEmpty()) {
-            return;
-        }
-        int padH = Math.round(24 * getResources().getDisplayMetrics().density);
-        int padTop = Math.round(12 * getResources().getDisplayMetrics().density);
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(padH, padTop, padH, 0);
-
-        TextView msgView = new TextView(this);
-        msgView.setText(R.string.mobile_downloads_delete_confirm_msg);
-        msgView.setTextColor(getColorInt(R.color.mobile_color_on_surface_secondary));
-        msgView.setTextSize(14f);
-        container.addView(msgView);
-
-        boolean signedIn = DownloadsBridge.isSignedIn();
-        CheckBox removeFromPlaylistBox = new CheckBox(this);
-        removeFromPlaylistBox.setPadding(0, padTop, 0, 0);
-        removeFromPlaylistBox.setText(signedIn
-                ? R.string.mobile_downloads_also_remove_playlist
-                : R.string.mobile_downloads_also_remove_playlist_signed_out);
-        removeFromPlaylistBox.setEnabled(signedIn);
-        removeFromPlaylistBox.setChecked(false);
-        container.addView(removeFromPlaylistBox);
-
-        String title = targetDownloadIds.size() == 1
-                ? getString(R.string.mobile_downloads_delete_confirm_one)
-                : getString(R.string.mobile_downloads_delete_confirm_many, targetDownloadIds.size());
-
-        new MaterialAlertDialogBuilder(this, R.style.MobileCastCodeDialog)
-                .setTitle(title)
-                .setView(container)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.mobile_downloads_delete_action, (dialog, which) -> {
-                    boolean alsoPlaylists = signedIn && removeFromPlaylistBox.isChecked();
-                    mDownloadsSelectMode = false;
-                    mDownloadsReorderMode = false;
-                    mSelectedDownloadIds.clear();
-                    syncDownloadsBarAndLayout();
-                    DownloadsBridge.instance(this).deleteBatch(targetDownloadIds, alsoPlaylists,
-                            (deleted, removedFromPlaylists) -> {
-                                if (isDestroyed()) {
-                                    return;
-                                }
-                                if (removedFromPlaylists > 0) {
-                                    MobileSnackbar.show(this, getString(
-                                            R.string.mobile_downloads_deleted_and_unlisted,
-                                            deleted, removedFromPlaylists), null, null);
-                                } else if (deleted == 1) {
-                                    MobileSnackbar.show(this, R.string.mobile_downloads_deleted_one_result);
-                                } else if (deleted > 1) {
-                                    MobileSnackbar.show(this, getString(
-                                            R.string.mobile_downloads_deleted_result, deleted), null, null);
-                                }
-                            });
-                })
-                .show();
+        DownloadsBridge.confirmAndDelete(this, targetDownloadIds, () -> {
+            mDownloadsSelectMode = false;
+            mDownloadsReorderMode = false;
+            mSelectedDownloadIds.clear();
+            syncDownloadsBarAndLayout();
+        });
     }
 
     private void refreshDownloadsStorageSummary() {

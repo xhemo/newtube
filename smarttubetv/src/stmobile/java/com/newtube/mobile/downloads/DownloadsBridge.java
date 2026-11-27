@@ -1,14 +1,21 @@
 package com.newtube.mobile.downloads;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
 import com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -17,6 +24,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.youtubeapi.service.YouTubeMediaItemService;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
+import com.newtube.mobile.ui.common.MobileSnackbar;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -106,6 +114,90 @@ public final class DownloadsBridge implements VideoDownloads.Handler {
 
     public interface BatchDeleteCallback {
         void onFinished(int deletedDownloads, int removedFromPlaylists);
+    }
+
+    @Nullable
+    private static Activity findActivity(@Nullable Context context) {
+        while (context instanceof ContextWrapper) {
+            if (context instanceof Activity) {
+                return (Activity) context;
+            }
+            context = ((ContextWrapper) context).getBaseContext();
+        }
+        return null;
+    }
+
+    /**
+     * ZNIPETUBE: Shows a confirmation dialog (with optional "also remove from playlists" checkbox)
+     * before deleting one, selected, or all downloads.
+     */
+    public static void confirmAndDelete(@Nullable Context context,
+                                        @Nullable Collection<String> targetDownloadIds,
+                                        @Nullable Runnable onConfirmed) {
+        if (context == null || targetDownloadIds == null || targetDownloadIds.isEmpty()) {
+            return;
+        }
+        Activity activity = findActivity(context);
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            if (onConfirmed != null) {
+                onConfirmed.run();
+            }
+            instance(context).deleteBatch(targetDownloadIds, false, null);
+            return;
+        }
+
+        int padH = Math.round(24 * activity.getResources().getDisplayMetrics().density);
+        int padTop = Math.round(12 * activity.getResources().getDisplayMetrics().density);
+        LinearLayout container = new LinearLayout(activity);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(padH, padTop, padH, 0);
+
+        TextView msgView = new TextView(activity);
+        msgView.setText(R.string.mobile_downloads_delete_confirm_msg);
+        msgView.setTextColor(ContextCompat.getColor(activity, R.color.mobile_color_on_surface_secondary));
+        msgView.setTextSize(14f);
+        container.addView(msgView);
+
+        boolean signedIn = isSignedIn();
+        CheckBox removeFromPlaylistBox = new CheckBox(activity);
+        removeFromPlaylistBox.setPadding(0, padTop, 0, 0);
+        removeFromPlaylistBox.setText(signedIn
+                ? R.string.mobile_downloads_also_remove_playlist
+                : R.string.mobile_downloads_also_remove_playlist_signed_out);
+        removeFromPlaylistBox.setEnabled(signedIn);
+        removeFromPlaylistBox.setChecked(false);
+        container.addView(removeFromPlaylistBox);
+
+        int count = targetDownloadIds.size();
+        String title = count == 1
+                ? activity.getString(R.string.mobile_downloads_delete_confirm_one)
+                : activity.getString(R.string.mobile_downloads_delete_confirm_many, count);
+        Context appContext = activity.getApplicationContext();
+
+        new MaterialAlertDialogBuilder(activity, R.style.MobileCastCodeDialog)
+                .setTitle(title)
+                .setView(container)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.mobile_downloads_delete_action, (dialog, which) -> {
+                    boolean alsoPlaylists = signedIn && removeFromPlaylistBox.isChecked();
+                    if (onConfirmed != null) {
+                        onConfirmed.run();
+                    }
+                    instance(appContext).deleteBatch(targetDownloadIds, alsoPlaylists,
+                            (deleted, removedFromPlaylists) -> {
+                                if (removedFromPlaylists > 0) {
+                                    MobileSnackbar.show(appContext, appContext.getString(
+                                            R.string.mobile_downloads_deleted_and_unlisted,
+                                            deleted, removedFromPlaylists), null, null);
+                                } else if (deleted == 1) {
+                                    MobileSnackbar.show(appContext, R.string.mobile_downloads_deleted_one_result);
+                                } else if (deleted > 1) {
+                                    MobileSnackbar.show(appContext, appContext.getString(
+                                            R.string.mobile_downloads_deleted_result, deleted), null, null);
+                                }
+                            });
+                })
+                .show();
     }
 
     public static boolean isSignedIn() {

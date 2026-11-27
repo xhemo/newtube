@@ -75,6 +75,7 @@ public final class MiniPlayerBridge {
     private static WeakReference<MiniHost> sMiniHost = new WeakReference<>(null);
     private static long sPendingNavigationAtMs;
     private static boolean sActive;
+    private static boolean sStartMinimizedPending;
     private static Bitmap sHandoffStill;
     private static Bitmap sMiniEntryStill;
     private static Rect sMiniBounds;
@@ -194,9 +195,25 @@ public final class MiniPlayerBridge {
                 && activity.minimizeForNavigation();
     }
 
+    /** ZNIPETUBE: tells a cold-started PlaybackActivity to dock directly into the mini-player. */
+    public static void requestStartMinimized() {
+        sStartMinimizedPending = true;
+    }
+
+    static boolean isStartMinimizedPending() {
+        return sStartMinimizedPending;
+    }
+
+    static boolean consumeStartMinimized() {
+        boolean pending = sStartMinimizedPending;
+        sStartMinimizedPending = false;
+        return pending;
+    }
+
     /** Called when the playback activity takes its surface back (expand / new video / destroy). */
     public static void deactivate() {
         sActive = false;
+        sStartMinimizedPending = false;
         sActivity = new WeakReference<>(null);
         sPendingNavigation = new WeakReference<>(null);
         sPendingNavigationAtMs = 0;

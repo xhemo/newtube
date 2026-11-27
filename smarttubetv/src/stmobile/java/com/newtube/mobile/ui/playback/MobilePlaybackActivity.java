@@ -456,7 +456,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         // A tapped card supplies its own geometry-driven open below. Suppress Android's whole-
         // window animation so it cannot fade/scale the custom thumbnail morph a second time.
-        if (PlayerTransitionBridge.hasPending()) {
+        if (PlayerTransitionBridge.hasPending() || MiniPlayerBridge.isStartMinimizedPending()) {
             overridePendingTransition(0, 0);
         }
 
@@ -528,6 +528,13 @@ public class MobilePlaybackActivity extends MobileActivity
         updateCastIconTint();
 
         finishIfNothingToPlay(savedInstanceState);
+        if (!isFinishing() && MiniPlayerBridge.consumeStartMinimized()) {
+            mStartMinimizedPending = true;
+            overridePendingTransition(0, 0);
+            if (mContainer != null) {
+                mContainer.setAlpha(0f);
+            }
+        }
     }
 
     /**
@@ -591,6 +598,13 @@ public class MobilePlaybackActivity extends MobileActivity
         // this is a new feed selection, not a plain mini-card expansion.
         if (PlayerTransitionBridge.hasPending()) {
             overridePendingTransition(0, 0);
+        }
+        if (MiniPlayerBridge.consumeStartMinimized()) {
+            mStartMinimizedPending = true;
+            overridePendingTransition(0, 0);
+            if (mContainer != null) {
+                mContainer.setAlpha(0f);
+            }
         }
         // NEWTUBE(link-while-playing): see mRoutedInWhileLeaving.
         if (routedInWhileLeaving(mIsResumed, mIsInPip, SystemPipBridge.isRestoreIntent(intent))) {
@@ -1565,8 +1579,16 @@ public class MobilePlaybackActivity extends MobileActivity
             MiniPlayerBridge.foldHostCard(null);
         }
 
+        if (mContainer != null && !mStartMinimizedPending) {
+            mContainer.setAlpha(1f);
+        }
+
         if (mPresenter != null) {
             mPresenter.onViewResumed();
+        }
+
+        if (mStartMinimizedPending && mSessionTexture != null && mContainer != null) {
+            mContainer.post(this::finishStartMinimized);
         }
 
         // Foreground recovery: if a background startForeground was rejected (API 31+, see
@@ -4845,6 +4867,9 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             logPip("surface-available size=" + width + 'x' + height
                     + " adopted=" + (texture == mSessionTexture ? "y" : "n"));
+            if (mStartMinimizedPending && mVideoTexture != null) {
+                mVideoTexture.post(MobilePlaybackActivity.this::finishStartMinimized);
+            }
         }
 
         @Override
@@ -6133,6 +6158,29 @@ public class MobilePlaybackActivity extends MobileActivity
             minimizeByDrag();
         } else {
             settleMorph(1f, yVelocity, this::minimizeByDrag);
+        }
+    }
+
+    private boolean mStartMinimizedPending;
+
+    private void finishStartMinimized() {
+        if (!mStartMinimizedPending || mSessionTexture == null || isFinishing() || isDestroyed()) {
+            return;
+        }
+        mStartMinimizedPending = false;
+        if (mPlayer == null) {
+            if (mContainer != null) {
+                mContainer.setAlpha(1f);
+            }
+            return;
+        }
+        minimizeByDrag();
+        if (mContainer != null) {
+            mContainer.post(() -> {
+                if (mContainer != null && !mStartMinimizedPending) {
+                    mContainer.setAlpha(1f);
+                }
+            });
         }
     }
 

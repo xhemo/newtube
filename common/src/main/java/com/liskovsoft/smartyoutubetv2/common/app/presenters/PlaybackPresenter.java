@@ -151,6 +151,20 @@ public class PlaybackPresenter extends BasePresenter<PlaybackView> implements Pl
         mIsEmbedPlayerStarted = false;
     }
 
+    /**
+     * ZNIPETUBE: switches an already-active player (such as the docked mini-player) to
+     * {@code video} without bringing {@link PlaybackView} to the foreground.
+     */
+    public boolean openVideoInMiniPlayer(Video video) {
+        if (video == null || getView() == null) {
+            return false;
+        }
+        NetPath.logTap(video.videoId);
+        onNewVideo(video);
+        mIsEmbedPlayerStarted = false;
+        return true;
+    }
+
     public Video getVideo() {
         return mVideo != null ? mVideo.get() : null;
     }

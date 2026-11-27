@@ -59,7 +59,8 @@ public final class DownloadMenu {
             dialog.appendSingleButton(UiOptionItem.from(context.getString(R.string.mobile_download_delete),
                     optionItem -> {
                         dialog.closeDialog();
-                        delete(context, item);
+                        DownloadsBridge.confirmAndDelete(context,
+                                java.util.Collections.singletonList(item.id), null);
                     }));
         }
 
