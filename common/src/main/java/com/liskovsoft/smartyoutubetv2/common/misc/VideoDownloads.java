@@ -37,6 +37,9 @@ public final class VideoDownloads {
         /** Playable downloaded videos in folder order (newest first). */
         List<Video> listPlayableVideos();
 
+        /** ZNIPETUBE: Playable downloaded videos rotated so the next download comes first. */
+        List<Video> listUpNextFor(@Nullable Video current);
+
         /** Next (+1) or previous (-1) playable video in the Downloads folder, or null. */
         @Nullable
         Video adjacentDownload(@Nullable Video current, int step, boolean wrap);
@@ -76,6 +79,11 @@ public final class VideoDownloads {
     public static List<Video> listPlayableVideos() {
         Handler handler = sHandler;
         return handler != null ? handler.listPlayableVideos() : Collections.<Video>emptyList();
+    }
+
+    public static List<Video> listUpNextFor(@Nullable Video current) {
+        Handler handler = sHandler;
+        return handler != null ? handler.listUpNextFor(current) : Collections.<Video>emptyList();
     }
 
     @Nullable

@@ -1454,6 +1454,10 @@ public class MobilePlaybackActivity extends MobileActivity
         PlayerTransitionBridge.LaunchSnapshot launch = PlayerTransitionBridge.take();
 
         mIsResumed = true;
+        Video resumedVideo = getVideo();
+        if (resumedVideo != null && resumedVideo.isDownloadPlayback()) {
+            bindDownloadUpNext(resumedVideo);
+        }
         if (mControlsVisible && !isPlayerSheetShown()) {
             // NEWTUBE(sheet-landscape): back from a picker screen (Repeat, Zoom...) that held the
             // controls up. It only paused this screen, so onStart's countdown does not run.
@@ -6596,6 +6600,13 @@ public class MobilePlaybackActivity extends MobileActivity
         if (!mRelatedVideos.isEmpty()) {
             return;
         }
+        Video current = getVideo();
+        if (current != null && current.isDownloadPlayback()) {
+            if (mWatchRelatedLabel != null) {
+                mWatchRelatedLabel.setVisibility(View.GONE);
+            }
+            return;
+        }
         boolean offline = !com.liskovsoft.smartyoutubetv2.common.utils.LoadFailure.hasValidatedNetwork(this);
         if (mWatchRelatedLabel != null) {
             if (offline) {
@@ -7755,6 +7766,9 @@ public class MobilePlaybackActivity extends MobileActivity
             Utils.postDelayed(mReleaseWatchMetadata, WATCH_METADATA_TIMEOUT_MS);
             clearSuggestions();
             resetWatchHeader();
+            if (item.isDownloadPlayback()) {
+                bindDownloadUpNext(item);
+            }
             // A new video closes the comments panel and forgets the old video's comments.
             Utils.removeCallbacks(mPrefetchComments);
             if (mCommentsPanel != null) {
@@ -8449,8 +8463,31 @@ public class MobilePlaybackActivity extends MobileActivity
             onCommitted.run();
         }
         if (mWatchRelatedLabel != null && !mRelatedVideos.isEmpty()) {
-            mWatchRelatedLabel.setText(R.string.mobile_watch_related);
+            Video current = getVideo();
+            mWatchRelatedLabel.setText(current != null && current.isDownloadPlayback()
+                    ? R.string.mobile_watch_up_next_downloads : R.string.mobile_watch_related);
             mWatchRelatedLabel.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void bindDownloadUpNext(Video current) {
+        if (current == null || !current.isDownloadPlayback()) {
+            return;
+        }
+        List<Video> downloads = VideoDownloads.listUpNextFor(current);
+        if (!downloads.isEmpty()) {
+            VideoGroup group = VideoGroup.from(downloads);
+            group.setTitle(getString(R.string.header_downloads));
+            group.setId(VideoDownloads.SECTION_ID);
+            group.setAction(VideoGroup.ACTION_REPLACE);
+            updateSuggestions(group);
+        } else {
+            runOnUiThread(() -> {
+                hideRelatedSkeleton();
+                if (mWatchRelatedLabel != null) {
+                    mWatchRelatedLabel.setVisibility(View.GONE);
+                }
+            });
         }
     }
 

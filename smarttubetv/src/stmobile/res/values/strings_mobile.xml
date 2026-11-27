@@ -444,6 +444,7 @@
     <string name="mobile_downloads_reorder_done">Done</string>
     <string name="mobile_downloads_storage_info">Downloads: %1$s · Storage: %2$s / %3$s used</string>
     <string name="mobile_downloads_storage_downloads_only">Downloads: %1$s</string>
+    <string name="mobile_watch_up_next_downloads">Up next · Downloads</string>
 
     <!-- NEWTUBE(update-flow): the update sheet (Settings > About > Check for updates, the You tab's
          update row) and the notices around it. -->

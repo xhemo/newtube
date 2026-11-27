@@ -123,6 +123,28 @@ public final class DownloadsBridge implements VideoDownloads.Handler {
     }
 
     @Override
+    public List<Video> listUpNextFor(@Nullable Video current) {
+        List<Video> playable = listPlayableVideos();
+        if (playable.isEmpty()) {
+            return playable;
+        }
+        int currentIndex = current != null ? findDownloadIndex(playable, current) : -1;
+        List<Video> upNext = new ArrayList<>(playable.size());
+        if (currentIndex >= 0) {
+            for (int offset = 1; offset < playable.size(); offset++) {
+                upNext.add(playable.get((currentIndex + offset) % playable.size()));
+            }
+        } else {
+            for (Video v : playable) {
+                if (current == null || current.videoId == null || !current.videoId.equals(v.videoId)) {
+                    upNext.add(v);
+                }
+            }
+        }
+        return upNext;
+    }
+
+    @Override
     @Nullable
     public Video adjacentDownload(@Nullable Video current, int step, boolean wrap) {
         if (current == null || step == 0) {

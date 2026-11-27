@@ -186,6 +186,11 @@ public class SuggestionsController extends BasePlayerController {
 
     /** The playback Activity has just set its (new) view - see {@link #onInit}. */
     void onPageAttached() {
+        Video video = getVideo();
+        if (video != null && video.isDownloadPlayback()) {
+            bindDownloadSuggestions(video);
+            return;
+        }
         deliverPendingViewMetadata();
         rebindDocumentOnRecreatedPage();
     }
@@ -754,7 +759,7 @@ public class SuggestionsController extends BasePlayerController {
         }
         mSuggestionsDeliveredVideoId = video.videoId;
         player.clearSuggestions();
-        List<Video> downloads = VideoDownloads.listPlayableVideos();
+        List<Video> downloads = VideoDownloads.listUpNextFor(video);
         if (!downloads.isEmpty()) {
             VideoGroup group = VideoGroup.from(downloads);
             group.setTitle(getContext().getString(R.string.header_downloads));
