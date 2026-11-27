@@ -41,6 +41,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.PhoneBackgroundMode;
 import com.liskovsoft.smartyoutubetv2.common.misc.PhoneUi;
 import com.liskovsoft.smartyoutubetv2.common.misc.AppDataSourceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
+import com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads;
 import com.liskovsoft.smartyoutubetv2.common.misc.MotherActivity;
 import com.liskovsoft.smartyoutubetv2.common.prefs.SponsorBlockData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
@@ -1141,7 +1142,10 @@ public class AppDialogUtil {
                                 RxHelper.execute(
                                         YouTubeMediaItemService.instance().createPlaylistObserve(newValue, mediaItem),
                                         error -> MessageHelpers.showMessage(context, error.getLocalizedMessage()),
-                                        () -> MessageHelpers.showMessage(context, R.string.saved_to_playlists));
+                                        () -> {
+                                            MessageHelpers.showMessage(context, R.string.saved_to_playlists);
+                                            VideoDownloads.autoDownloadFromPlaylist(context, video);
+                                        });
                                 return true;
                             });
                 }));
@@ -1193,7 +1197,14 @@ public class AppDialogUtil {
         // Handle error: Maximum playlist size exceeded (> 5000 items)
         RxHelper.execute(editObserve, error -> MessageHelpers.showLongMessage(context, error.getMessage()),
                 // NEWTUBE(#36): pinned playlists (Watch later on the You tab) refetch on next visit.
-                () -> BrowsePresenter.instance(context).onPlaylistEdited());
+                () -> {
+                    BrowsePresenter.instance(context).onPlaylistEdited();
+                    if (add) {
+                        VideoDownloads.autoDownloadFromPlaylist(context, video);
+                    } else {
+                        VideoDownloads.deleteByVideoId(context, video.videoId);
+                    }
+                });
     }
 
     public static void showPlaylistOrderDialog(Context context, Video video, Runnable onClose) {

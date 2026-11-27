@@ -27,6 +27,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
@@ -36,6 +37,7 @@ import androidx.media3.exoplayer.ExoPlayer;
 import com.google.android.material.badge.BadgeDrawable;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
 import com.liskovsoft.sharedutils.helpers.Helpers;
@@ -146,6 +148,13 @@ public class MobileBrowseActivity extends MobileActivity
 
     private RecyclerView mContentGrid;
     private SwipeRefreshLayout mContentSwipe;
+    private View mDownloadsBar;
+    private MaterialButton mDownloadsSortBtn;
+    private MaterialButton mDownloadsRecentBtn;
+    private ImageButton mDownloadsViewBtn;
+    private ItemTouchHelper mDownloadsTouchHelper;
+    private boolean mDownloadsDragging;
+    private boolean mDownloadsOrderChanged;
     private View mFeedSkeleton;
     /** NEWTUBE(motion): last session's cards for the current section, shown only if its load fails. */
     @androidx.annotation.Nullable
@@ -297,6 +306,13 @@ public class MobileBrowseActivity extends MobileActivity
     private void bindViews() {
         mContentGrid = findViewById(R.id.mobile_content_grid);
         mContentSwipe = findViewById(R.id.mobile_content_swipe);
+        mDownloadsBar = findViewById(R.id.mobile_downloads_bar);
+        mDownloadsSortBtn = findViewById(R.id.mobile_downloads_sort_btn);
+        mDownloadsRecentBtn = findViewById(R.id.mobile_downloads_recent_btn);
+        mDownloadsViewBtn = findViewById(R.id.mobile_downloads_view_btn);
+        mDownloadsSortBtn.setOnClickListener(v -> showDownloadsSortDialog());
+        mDownloadsRecentBtn.setOnClickListener(v -> resetDownloadsSortToNewest());
+        mDownloadsViewBtn.setOnClickListener(v -> toggleDownloadsViewMode());
         mFeedSkeleton = findViewById(R.id.mobile_feed_skeleton);
         setupSwipeRefresh();
         mBottomNav = findViewById(R.id.mobile_bottom_nav);
@@ -802,6 +818,7 @@ public class MobileBrowseActivity extends MobileActivity
 
         mContentGrid.setLayoutManager(mLayoutManager);
         mContentGrid.setAdapter(mAdapter);
+        setupDownloadsDragReorder();
         // SCROLL-JANK FIX: the grid's own bounds never depend on item content (cards size themselves
         // to the fixed column width), so skip the full requestLayout on every adapter change; and keep
         // more offscreen holders around (default 2) so a fling-back rebinds/redecodes far fewer cards.
@@ -1028,6 +1045,7 @@ public class MobileBrowseActivity extends MobileActivity
         boolean subScreen = mSectionFromYou && !mYouShowing
                 && mBottomNav.getMenu().findItem(toMenuItemId(mCurrentSectionId)) == null;
         mTopBar.show(subScreen, getCurrentSectionTitle());
+        syncDownloadsBarAndLayout();
     }
 
     /**
@@ -1288,6 +1306,7 @@ public class MobileBrowseActivity extends MobileActivity
      * already on its way; {@link #mAwaitingFreshContent} makes its result replace this.
      */
     private void paintCachedSnapshot(int sectionId, boolean switched) {
+        syncDownloadsBarAndLayout();
         // The error overlay (e.g. the previous section's sign-in gate) belongs to the section
         // that showed it - a switch repaints, so drop it here. updateSection can't be relied on
         // for this: a fresh-within-TTL section skips the refetch and never emits a group.
@@ -1630,17 +1649,187 @@ public class MobileBrowseActivity extends MobileActivity
         return mCurrentSectionId == VideoDownloads.SECTION_ID && !mYouShowing;
     }
 
+    private boolean isDownloadsListView() {
+        return DownloadRegistry.instance(this).getViewMode() == DownloadRegistry.VIEW_LIST;
+    }
+
+    private void syncDownloadsBarAndLayout() {
+        boolean downloads = isDownloadsSectionShowing();
+        boolean listView = downloads && isDownloadsListView();
+        if (mDownloadsBar != null) {
+            mDownloadsBar.setVisibility(downloads ? View.VISIBLE : View.GONE);
+            if (downloads) {
+                int sortMode = DownloadRegistry.instance(this).getSortMode();
+                mDownloadsSortBtn.setText(sortLabelRes(sortMode));
+                mDownloadsRecentBtn.setVisibility(sortMode == DownloadRegistry.SORT_NEWEST ? View.GONE : View.VISIBLE);
+                mDownloadsViewBtn.setImageResource(listView
+                        ? R.drawable.ic_downloads_view_grid : R.drawable.ic_downloads_view_list);
+                mDownloadsViewBtn.setContentDescription(getString(listView
+                        ? R.string.mobile_downloads_view_grid : R.string.mobile_downloads_view_list));
+            }
+        }
+        if (mAdapter != null) {
+            mAdapter.setCompactListMode(listView);
+            mAdapter.setStartDragListener(listView && mDownloadsTouchHelper != null
+                    ? mDownloadsTouchHelper::startDrag : null);
+        }
+        updateGridSpanCount(listView ? 1 : computeSpanCount());
+    }
+
+    private static int sortLabelRes(int sortMode) {
+        switch (sortMode) {
+            case DownloadRegistry.SORT_OLDEST:
+                return R.string.mobile_downloads_sort_oldest;
+            case DownloadRegistry.SORT_TITLE:
+                return R.string.mobile_downloads_sort_alpha;
+            case DownloadRegistry.SORT_CUSTOM:
+                return R.string.mobile_downloads_sort_custom;
+            case DownloadRegistry.SORT_NEWEST:
+            default:
+                return R.string.mobile_downloads_sort_newest;
+        }
+    }
+
+    private void showDownloadsSortDialog() {
+        DownloadRegistry registry = DownloadRegistry.instance(this);
+        int current = registry.getSortMode();
+        int[] modes = {
+                DownloadRegistry.SORT_NEWEST,
+                DownloadRegistry.SORT_OLDEST,
+                DownloadRegistry.SORT_TITLE,
+                DownloadRegistry.SORT_CUSTOM
+        };
+        String[] labels = {
+                getString(R.string.mobile_downloads_sort_newest),
+                getString(R.string.mobile_downloads_sort_oldest),
+                getString(R.string.mobile_downloads_sort_alpha),
+                getString(R.string.mobile_downloads_sort_custom)
+        };
+        int checked = 0;
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i] == current) {
+                checked = i;
+                break;
+            }
+        }
+        new MaterialAlertDialogBuilder(this, R.style.MobileCastCodeDialog)
+                .setTitle(R.string.mobile_downloads_sort_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    registry.setSortMode(modes[which]);
+                    syncDownloadsBarAndLayout();
+                    if (mPresenter != null) {
+                        mPresenter.refresh(false);
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void resetDownloadsSortToNewest() {
+        DownloadRegistry.instance(this).setSortMode(DownloadRegistry.SORT_NEWEST);
+        syncDownloadsBarAndLayout();
+        if (mPresenter != null) {
+            mPresenter.refresh(false);
+        }
+    }
+
+    private void toggleDownloadsViewMode() {
+        DownloadRegistry registry = DownloadRegistry.instance(this);
+        int next = registry.getViewMode() == DownloadRegistry.VIEW_LIST
+                ? DownloadRegistry.VIEW_GRID : DownloadRegistry.VIEW_LIST;
+        registry.setViewMode(next);
+        syncDownloadsBarAndLayout();
+    }
+
+    private void setupDownloadsDragReorder() {
+        mDownloadsTouchHelper = new ItemTouchHelper(new ItemTouchHelper.Callback() {
+            @Override
+            public int getMovementFlags(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+                if (!isDownloadsSectionShowing()) {
+                    return 0;
+                }
+                int dragFlags = isDownloadsListView()
+                        ? ItemTouchHelper.UP | ItemTouchHelper.DOWN
+                        : ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT;
+                return makeMovementFlags(dragFlags, 0);
+            }
+
+            @Override
+            public boolean isLongPressDragEnabled() {
+                return false;
+            }
+
+            @Override
+            public void onSelectedChanged(@Nullable RecyclerView.ViewHolder viewHolder, int actionState) {
+                super.onSelectedChanged(viewHolder, actionState);
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
+                    mDownloadsDragging = true;
+                    mDownloadsOrderChanged = false;
+                }
+            }
+
+            @Override
+            public boolean onMove(@NonNull RecyclerView recyclerView,
+                                  @NonNull RecyclerView.ViewHolder viewHolder,
+                                  @NonNull RecyclerView.ViewHolder target) {
+                int from = viewHolder.getBindingAdapterPosition();
+                int to = target.getBindingAdapterPosition();
+                if (from < 0 || to < 0 || from >= mCurrentVideos.size() || to >= mCurrentVideos.size() || from == to) {
+                    return false;
+                }
+                if (from < to) {
+                    for (int i = from; i < to; i++) {
+                        java.util.Collections.swap(mCurrentVideos, i, i + 1);
+                    }
+                } else {
+                    for (int i = from; i > to; i--) {
+                        java.util.Collections.swap(mCurrentVideos, i, i - 1);
+                    }
+                }
+                mAdapter.notifyItemMoved(from, to);
+                mDownloadsOrderChanged = true;
+                return true;
+            }
+
+            @Override
+            public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
+            }
+
+            @Override
+            public void clearView(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+                super.clearView(recyclerView, viewHolder);
+                if (!mDownloadsDragging) {
+                    return;
+                }
+                mDownloadsDragging = false;
+                if (mDownloadsOrderChanged) {
+                    mDownloadsOrderChanged = false;
+                    List<String> ids = new ArrayList<>(mCurrentVideos.size());
+                    for (Video video : mCurrentVideos) {
+                        if (video != null && video.downloadId != null) {
+                            ids.add(video.downloadId);
+                        }
+                    }
+                    DownloadRegistry.instance(MobileBrowseActivity.this).applyCustomOrder(ids);
+                    syncDownloadsBarAndLayout();
+                }
+            }
+        });
+        mDownloadsTouchHelper.attachToRecyclerView(mContentGrid);
+    }
+
     /**
      * Registry change while the Downloads grid is on screen. Progress on the cards already
      * shown is an in-place sync (payloaded partial rebind, no thumbnail reload, no blink); a
      * download appearing or leaving the list needs the presenter to rebuild the grid.
      */
     private void onDownloadsChanged() {
-        if (!isDownloadsSectionShowing() || mPresenter == null) {
+        if (mDownloadsDragging || !isDownloadsSectionShowing() || mPresenter == null) {
             return;
         }
 
-        List<DownloadItem> items = DownloadRegistry.instance(this).itemsNewestFirst();
+        List<DownloadItem> items = DownloadRegistry.instance(this).itemsSorted();
         boolean sameSet = items.size() == mCurrentVideos.size();
         if (sameSet) {
             for (int i = 0; i < items.size(); i++) {
@@ -2007,7 +2196,8 @@ public class MobileBrowseActivity extends MobileActivity
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
 
-        updateGridSpanCount(com.newtube.mobile.ui.common.MobileGrid.computeSpanCount(newConfig));
+        updateGridSpanCount(isDownloadsSectionShowing() && isDownloadsListView()
+                ? 1 : com.newtube.mobile.ui.common.MobileGrid.computeSpanCount(newConfig));
     }
 
     // NEWTUBE(ui-mode): a recreated Browse (any config change the manifest doesn't absorb, or

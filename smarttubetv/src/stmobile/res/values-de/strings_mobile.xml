@@ -16,4 +16,16 @@
     <string name="mobile_playlist_dl_background">Im Hintergrund</string>
     <string name="mobile_playlist_dl_cancel_all">Abbrechen</string>
     <string name="mobile_playlist_dl_done">Fertig</string>
+    <string name="mobile_downloads_sort_title">Downloads sortieren</string>
+    <string name="mobile_downloads_sort_newest">Zuletzt hinzugefügt</string>
+    <string name="mobile_downloads_sort_oldest">Älteste zuerst</string>
+    <string name="mobile_downloads_sort_alpha">Titel (A–Z)</string>
+    <string name="mobile_downloads_sort_custom">Benutzerdefiniert</string>
+    <string name="mobile_downloads_recent_chip">Zuletzt</string>
+    <string name="mobile_downloads_view_list">Listenansicht</string>
+    <string name="mobile_downloads_view_grid">Kachelansicht</string>
+    <string name="mobile_downloads_drag_reorder">Zum Sortieren ziehen</string>
+    <string name="mobile_downloads_move_top">Ganz nach oben</string>
+    <string name="mobile_downloads_move_up">Nach oben</string>
+    <string name="mobile_downloads_move_down">Nach unten</string>
 </resources>

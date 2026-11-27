@@ -38,11 +38,27 @@ public final class PlaylistBatchDownloader {
     private static final int MAX_CONTINUATION_PAGES = 25;
     private static final int[] QUALITY_HEIGHTS = {0, 1080, 720, 480, 360};
     private static final int DEFAULT_QUALITY_INDEX = 2; // 720p
+    static final String PREFS_NAME = "znipe_download_prefs";
+    private static final String KEY_PREFERRED_MAX_HEIGHT = "preferred_max_height";
 
     private static final List<DownloadItem> sActiveBatch = new ArrayList<>();
     @Nullable private static String sActiveTitle;
 
     private PlaylistBatchDownloader() {
+    }
+
+    public static int getPreferredMaxHeight(Context context) {
+        return context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_PREFERRED_MAX_HEIGHT, 720);
+    }
+
+    private static void savePreferredMaxHeight(Context context, int maxHeight) {
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_PREFERRED_MAX_HEIGHT, maxHeight)
+                .apply();
     }
 
     public static void start(Activity activity,
@@ -210,6 +226,7 @@ public final class PlaylistBatchDownloader {
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.mobile_playlist_dl_start, (dialog, which) -> {
                     int maxHeight = QUALITY_HEIGHTS[selected[0]];
+                    savePreferredMaxHeight(activity, maxHeight);
                     enqueueAndShowProgress(activity, playlistTitle, toDownload, maxHeight);
                 });
 

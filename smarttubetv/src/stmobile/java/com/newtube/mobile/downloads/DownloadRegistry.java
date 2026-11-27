@@ -1,6 +1,7 @@
 package com.newtube.mobile.downloads;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -40,6 +41,16 @@ import java.util.concurrent.Executors;
 public final class DownloadRegistry {
     private static final String TAG = DownloadRegistry.class.getSimpleName();
     private static final String FILE_NAME = "registry.json";
+    private static final String KEY_SORT_MODE = "downloads_sort_mode";
+    private static final String KEY_VIEW_MODE = "downloads_view_mode";
+
+    public static final int SORT_NEWEST = 0;
+    public static final int SORT_OLDEST = 1;
+    public static final int SORT_TITLE = 2;
+    public static final int SORT_CUSTOM = 3;
+
+    public static final int VIEW_GRID = 0;
+    public static final int VIEW_LIST = 1;
 
     public interface Listener {
         void onDownloadsChanged();
@@ -94,11 +105,122 @@ public final class DownloadRegistry {
         return new ArrayList<>(mItems);
     }
 
-    /** Newest first, the order the screen shows. */
+    /** Newest first, the order the screen shows by default. */
     public synchronized List<DownloadItem> itemsNewestFirst() {
         List<DownloadItem> result = new ArrayList<>(mItems);
-        java.util.Collections.reverse(result);
+        java.util.Collections.sort(result, (a, b) -> Long.compare(b.createdAt, a.createdAt));
         return result;
+    }
+
+    /** ZNIPETUBE: Items ordered according to the user's selected sort mode (or custom drag order). */
+    public synchronized List<DownloadItem> itemsSorted() {
+        int mode = getSortMode();
+        List<DownloadItem> result = new ArrayList<>(mItems);
+        switch (mode) {
+            case SORT_OLDEST:
+                java.util.Collections.sort(result, (a, b) -> Long.compare(a.createdAt, b.createdAt));
+                return result;
+            case SORT_TITLE:
+                java.util.Collections.sort(result, (a, b) -> {
+                    String ta = a.title != null ? a.title : "";
+                    String tb = b.title != null ? b.title : "";
+                    return String.CASE_INSENSITIVE_ORDER.compare(ta, tb);
+                });
+                return result;
+            case SORT_CUSTOM:
+                return result;
+            case SORT_NEWEST:
+            default:
+                java.util.Collections.sort(result, (a, b) -> Long.compare(b.createdAt, a.createdAt));
+                return result;
+        }
+    }
+
+    public int getSortMode() {
+        return prefs().getInt(KEY_SORT_MODE, SORT_NEWEST);
+    }
+
+    public void setSortMode(int mode) {
+        prefs().edit().putInt(KEY_SORT_MODE, mode).apply();
+        notifyChanged();
+    }
+
+    public int getViewMode() {
+        return prefs().getInt(KEY_VIEW_MODE, VIEW_GRID);
+    }
+
+    public void setViewMode(int mode) {
+        prefs().edit().putInt(KEY_VIEW_MODE, mode).apply();
+    }
+
+    public void applyCustomOrder(List<String> orderedIds) {
+        synchronized (this) {
+            List<DownloadItem> reordered = new ArrayList<>(mItems.size());
+            List<DownloadItem> remaining = new ArrayList<>(mItems);
+            for (String id : orderedIds) {
+                for (int i = 0; i < remaining.size(); i++) {
+                    if (remaining.get(i).id.equals(id)) {
+                        reordered.add(remaining.remove(i));
+                        break;
+                    }
+                }
+            }
+            reordered.addAll(remaining);
+            mItems.clear();
+            mItems.addAll(reordered);
+        }
+        prefs().edit().putInt(KEY_SORT_MODE, SORT_CUSTOM).apply();
+        notifyChanged();
+    }
+
+    public void moveToTop(String id) {
+        List<DownloadItem> current = itemsSorted();
+        int idx = indexOfId(current, id);
+        if (idx <= 0) {
+            if (idx == 0 && getSortMode() != SORT_CUSTOM) {
+                applyCustomOrder(idsOf(current));
+            }
+            return;
+        }
+        DownloadItem moved = current.remove(idx);
+        current.add(0, moved);
+        applyCustomOrder(idsOf(current));
+    }
+
+    public void moveBy(String id, int delta) {
+        List<DownloadItem> current = itemsSorted();
+        int idx = indexOfId(current, id);
+        if (idx < 0) {
+            return;
+        }
+        int target = Math.max(0, Math.min(current.size() - 1, idx + delta));
+        if (target == idx) {
+            return;
+        }
+        DownloadItem moved = current.remove(idx);
+        current.add(target, moved);
+        applyCustomOrder(idsOf(current));
+    }
+
+    private static int indexOfId(List<DownloadItem> items, String id) {
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).id.equals(id)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static List<String> idsOf(List<DownloadItem> items) {
+        List<String> ids = new ArrayList<>(items.size());
+        for (DownloadItem item : items) {
+            ids.add(item.id);
+        }
+        return ids;
+    }
+
+    private SharedPreferences prefs() {
+        return mContext.getSharedPreferences(PlaylistBatchDownloader.PREFS_NAME, Context.MODE_PRIVATE);
     }
 
     @Nullable
@@ -154,7 +276,11 @@ public final class DownloadRegistry {
 
     public void add(DownloadItem item) {
         synchronized (this) {
-            mItems.add(item);
+            if (getSortMode() == SORT_CUSTOM) {
+                mItems.add(0, item);
+            } else {
+                mItems.add(item);
+            }
         }
         notifyChanged();
     }

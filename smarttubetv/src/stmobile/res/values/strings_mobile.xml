@@ -428,6 +428,18 @@
     <string name="mobile_download_badge_failed">Failed</string>
     <string name="mobile_download_channel_name">Downloads</string>
     <string name="mobile_download_channel_desc">Progress of video downloads</string>
+    <string name="mobile_downloads_sort_title">Sort downloads</string>
+    <string name="mobile_downloads_sort_newest">Recently added</string>
+    <string name="mobile_downloads_sort_oldest">Oldest first</string>
+    <string name="mobile_downloads_sort_alpha">Title (A–Z)</string>
+    <string name="mobile_downloads_sort_custom">Custom order</string>
+    <string name="mobile_downloads_recent_chip">Newest</string>
+    <string name="mobile_downloads_view_list">List view</string>
+    <string name="mobile_downloads_view_grid">Grid view</string>
+    <string name="mobile_downloads_drag_reorder">Drag to reorder</string>
+    <string name="mobile_downloads_move_top">Move to top</string>
+    <string name="mobile_downloads_move_up">Move up</string>
+    <string name="mobile_downloads_move_down">Move down</string>
 
     <!-- NEWTUBE(update-flow): the update sheet (Settings > About > Check for updates, the You tab's
          update row) and the notices around it. -->

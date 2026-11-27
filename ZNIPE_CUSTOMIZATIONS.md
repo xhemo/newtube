@@ -46,7 +46,13 @@ This repository is a fork (`xhemo/newtube`, branch `znipetube`) of `aleixrodrial
    - `common/.../SuggestionsController.java`: skips online `/next` for download playback, binds local Downloads list as suggestions, and routes `getNext()` / `getPrevious()` / `hasPrevious()` to `VideoDownloads.adjacentDownload`
    - `common/.../VideoLoaderController.java`: skips network prefetch/waitMetadataSync for download playback and supports `PLAYBACK_MODE_LIST`
 
-5. **Playlist Batch Video Download**
+5. **Playlist Batch Video Download & Auto-Sync**
    - `smarttubetv/.../PlaylistBatchDownloader.java` + `dialog_playlist_download_progress.xml`
    - `smarttubetv/.../PlaylistHeaderAdapter.java`, `MobileChannelUploadsActivity.java`, `item_mobile_playlist_header.xml`: Download button in playlist header
    - `smarttubetv/.../DownloadItem.java`, `DownloadOptions.java`, `DownloadJob.java`: deferred format resolution (`targetMaxHeight`) so each queued video resolves fresh URLs right when its turn comes
+   - `common/.../AppDialogUtil.java`, `VideoMenuPresenter.java`, `MediaServiceManager.java`, `DownloadsBridge.java`: auto-enqueues video download when saved to a playlist, and deletes matching local download in background when removed from a playlist
+
+6. **Downloads Sorting, Drag-Reorder & List/Grid View**
+   - `smarttubetv/.../DownloadRegistry.java`: persists sort mode (`SORT_NEWEST`, `SORT_OLDEST`, `SORT_TITLE`, `SORT_CUSTOM`), custom drag order, and view mode (`VIEW_GRID`, `VIEW_LIST`)
+   - `smarttubetv/.../DownloadMenu.java`: Move to top / up / down actions
+   - `smarttubetv/.../VideoCardAdapter.java`, `item_video_list.xml`, `MobileBrowseActivity.java`, `activity_mobile_browse.xml`: compact Downloads sort/view toolbar, 1-tap "Zuletzt" reset, List ↔ Grid toggle, and `ItemTouchHelper` drag-and-drop reordering (also governs Next/Prev playback order)

@@ -54,10 +54,49 @@ public final class DownloadsBridge implements VideoDownloads.Handler {
     }
 
     @Override
+    public void autoDownloadFromPlaylist(Context context, Video video) {
+        if (video == null || video.videoId == null || !video.hasVideo()
+                || video.isLive || video.isUpcoming || video.isLocal()) {
+            return;
+        }
+        DownloadRegistry registry = DownloadRegistry.instance(mContext);
+        DownloadStorage storage = new DownloadStorage(mContext);
+        DownloadItem done = registry.findDone(video.videoId, DownloadOption.KIND_VIDEO);
+        if ((done != null && storage.exists(done.outputUri)) || registry.findActive(video.videoId) != null) {
+            return;
+        }
+        String title = video.getTitle() != null && !video.getTitle().isEmpty()
+                ? video.getTitle() : video.videoId;
+        String cardImage = video.getCardImageUrl();
+        String thumb = cardImage != null && cardImage.startsWith("http") ? cardImage
+                : "https://i.ytimg.com/vi/" + video.videoId + "/hqdefault.jpg";
+        int maxHeight = PlaylistBatchDownloader.getPreferredMaxHeight(mContext);
+        DownloadItem item = DownloadItem.createBatchVideo(
+                video.videoId, title, video.getAuthor(), thumb, maxHeight);
+        MobileDownloadService.enqueue(mContext, item);
+    }
+
+    @Override
+    public void deleteByVideoId(Context context, String videoId) {
+        if (videoId == null) {
+            return;
+        }
+        DownloadRegistry registry = DownloadRegistry.instance(mContext);
+        for (DownloadItem item : registry.items()) {
+            if (videoId.equals(item.videoId)) {
+                if (item.isActive()) {
+                    MobileDownloadService.cancel(mContext, item);
+                }
+                DownloadMenu.delete(mContext, item);
+            }
+        }
+    }
+
+    @Override
     public List<Video> listSectionVideos() {
         List<Video> result = new ArrayList<>();
         synchronized (mCards) {
-            List<DownloadItem> items = DownloadRegistry.instance(mContext).itemsNewestFirst();
+            List<DownloadItem> items = DownloadRegistry.instance(mContext).itemsSorted();
             Map<String, Video> alive = new HashMap<>();
             for (DownloadItem item : items) {
                 Video card = videoFor(item);

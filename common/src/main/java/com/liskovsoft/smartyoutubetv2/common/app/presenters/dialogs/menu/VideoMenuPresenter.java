@@ -298,6 +298,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                         callback.onItemAction(video, VideoMenuCallback.ACTION_REMOVE_FROM_PLAYLIST);
                     }
                     BrowsePresenter.instance(context).onPlaylistEdited();
+                    VideoDownloads.deleteByVideoId(context, video.videoId);
                     confirm(context.getString(R.string.removed_from, playlistTitle),
                             context.getString(R.string.action_undo),
                             () -> undoRemoveFromOwnPlaylist(context, video, playlistId, playlistTitle));
@@ -313,6 +314,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                 error -> confirm(context.getString(R.string.feedback_failed)),
                 () -> {
                     BrowsePresenter.instance(context).onPlaylistEdited();
+                    VideoDownloads.autoDownloadFromPlaylist(context, video);
                     confirm(context.getString(R.string.added_to, playlistTitle));
                 });
     }
@@ -1100,24 +1102,30 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
 
     private void addRemoveFromPlaylist(String playlistId, String playlistTitle, boolean add) {
         RxHelper.disposeActions(mAddToPlaylistAction);
+        Context context = getContext();
+        Video video = mVideo;
         if (add) {
-            Observable<Void> editObserve = mVideo.mediaItem != null ?
-                    mMediaItemService.addToPlaylistObserve(playlistId, mVideo.mediaItem) : mMediaItemService.addToPlaylistObserve(playlistId, mVideo.videoId);
+            Observable<Void> editObserve = video.mediaItem != null ?
+                    mMediaItemService.addToPlaylistObserve(playlistId, video.mediaItem) : mMediaItemService.addToPlaylistObserve(playlistId, video.videoId);
             // Handle error: Maximum playlist size exceeded (> 5000 items)
-            mAddToPlaylistAction = RxHelper.execute(editObserve, error -> MessageHelpers.showLongMessage(getContext(), error.getMessage()));
+            mAddToPlaylistAction = RxHelper.execute(editObserve,
+                    error -> MessageHelpers.showLongMessage(context, error.getMessage()),
+                    () -> VideoDownloads.autoDownloadFromPlaylist(context, video));
             mDialogPresenter.closeDialog();
-            MessageHelpers.showMessage(getContext(),
-                    getContext().getString(R.string.added_to, playlistTitle));
+            MessageHelpers.showMessage(context,
+                    context.getString(R.string.added_to, playlistTitle));
         } else {
             // Check that the current video belongs to the right section
-            if (mCallback != null && Helpers.equals(mVideo.playlistId, playlistId)) {
-                mCallback.onItemAction(mVideo, VideoMenuCallback.ACTION_REMOVE_FROM_PLAYLIST);
+            if (mCallback != null && Helpers.equals(video.playlistId, playlistId)) {
+                mCallback.onItemAction(video, VideoMenuCallback.ACTION_REMOVE_FROM_PLAYLIST);
             }
-            Observable<Void> editObserve = mMediaItemService.removeFromPlaylistObserve(playlistId, mVideo.videoId);
-            mAddToPlaylistAction = RxHelper.execute(editObserve);
+            Observable<Void> editObserve = mMediaItemService.removeFromPlaylistObserve(playlistId, video.videoId);
+            mAddToPlaylistAction = RxHelper.execute(editObserve,
+                    error -> MessageHelpers.showLongMessage(context, error.getMessage()),
+                    () -> VideoDownloads.deleteByVideoId(context, video.videoId));
             mDialogPresenter.closeDialog();
-            MessageHelpers.showMessage(getContext(),
-                    getContext().getString(R.string.removed_from, playlistTitle));
+            MessageHelpers.showMessage(context,
+                    context.getString(R.string.removed_from, playlistTitle));
         }
     }
 

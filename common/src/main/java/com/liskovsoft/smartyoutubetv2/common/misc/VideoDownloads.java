@@ -40,6 +40,12 @@ public final class VideoDownloads {
         /** Next (+1) or previous (-1) playable video in the Downloads folder, or null. */
         @Nullable
         Video adjacentDownload(@Nullable Video current, int step, boolean wrap);
+
+        /** ZNIPETUBE: Enqueues a background video download when saved to a playlist. */
+        void autoDownloadFromPlaylist(Context context, Video video);
+
+        /** ZNIPETUBE: Deletes any local download matching this videoId in the background. */
+        void deleteByVideoId(Context context, String videoId);
     }
 
     @Nullable
@@ -88,6 +94,20 @@ public final class VideoDownloads {
         Handler handler = sHandler;
         if (handler != null && context != null && video != null) {
             handler.requestDownload(context, video);
+        }
+    }
+
+    public static void autoDownloadFromPlaylist(@Nullable Context context, @Nullable Video video) {
+        Handler handler = sHandler;
+        if (handler != null && video != null) {
+            handler.autoDownloadFromPlaylist(context, video);
+        }
+    }
+
+    public static void deleteByVideoId(@Nullable Context context, @Nullable String videoId) {
+        Handler handler = sHandler;
+        if (handler != null && videoId != null) {
+            handler.deleteByVideoId(context, videoId);
         }
     }
 }

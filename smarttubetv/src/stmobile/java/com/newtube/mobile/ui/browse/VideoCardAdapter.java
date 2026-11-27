@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 
 import android.content.Context;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -38,6 +39,12 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     private static final int VIEW_TYPE_VIDEO = 0;
     /** Channel result row (round avatar + name + subs) — e.g. channels in search results. */
     private static final int VIEW_TYPE_CHANNEL = 1;
+    /** ZNIPETUBE: Compact horizontal list row (Downloads list view). */
+    private static final int VIEW_TYPE_VIDEO_LIST = 2;
+
+    public interface OnStartDragListener {
+        void onStartDrag(RecyclerView.ViewHolder holder);
+    }
 
     public interface OnVideoClickListener {
         void onVideoClick(Video video);
@@ -56,6 +63,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     private final OnVideoLongClickListener mLongClickListener;
     /** NEWTUBE(feed-avatars): set = cards show their channel's avatar, and tapping it calls this. */
     private OnVideoClickListener mChannelClickListener;
+    private boolean mCompactListMode;
+    private OnStartDragListener mStartDragListener;
     /** Held here; ChannelAvatars holds it weakly, so it goes away with this adapter. */
     private final ChannelAvatars.Listener mAvatarListener = this::onAvatarsChanged;
 
@@ -91,7 +100,24 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         // (videoId/playlistId null + a VL... channelId — the standard shape of the user
         // Playlists section): those must stay thumbnail cards, not round-avatar channel rows.
         Video item = getItem(position);
-        return item.isChannel() && !item.isPlaylistAsChannel() ? VIEW_TYPE_CHANNEL : VIEW_TYPE_VIDEO;
+        if (item.isChannel() && !item.isPlaylistAsChannel()) {
+            return VIEW_TYPE_CHANNEL;
+        }
+        return mCompactListMode ? VIEW_TYPE_VIDEO_LIST : VIEW_TYPE_VIDEO;
+    }
+
+    public void setCompactListMode(boolean compact) {
+        if (mCompactListMode == compact) {
+            return;
+        }
+        mCompactListMode = compact;
+        if (getItemCount() > 0) {
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setStartDragListener(OnStartDragListener listener) {
+        mStartDragListener = listener;
     }
 
     /**
@@ -129,9 +155,13 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         }
     }
 
-    /** Full-span rows (channel results) for the grid's SpanSizeLookup in multi-column layouts. */
+    /** Full-span rows (channel results and compact list rows) for the grid's SpanSizeLookup. */
     public boolean isFullSpan(int position) {
-        return position >= 0 && position < getItemCount() && getItemViewType(position) == VIEW_TYPE_CHANNEL;
+        if (position < 0 || position >= getItemCount()) {
+            return false;
+        }
+        int type = getItemViewType(position);
+        return type == VIEW_TYPE_CHANNEL || type == VIEW_TYPE_VIDEO_LIST;
     }
 
     @NonNull
@@ -141,6 +171,9 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         if (viewType == VIEW_TYPE_CHANNEL) {
             return new ChannelViewHolder(inflater.inflate(R.layout.item_mobile_channel_card, parent, false), mClickListener);
         }
+        if (viewType == VIEW_TYPE_VIDEO_LIST) {
+            return new VideoViewHolder(inflater.inflate(R.layout.item_video_list, parent, false), mClickListener);
+        }
         return new VideoViewHolder(inflater.inflate(R.layout.item_video_card, parent, false), mClickListener);
     }
 
@@ -149,8 +182,10 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         if (holder instanceof ChannelViewHolder) {
             ((ChannelViewHolder) holder).bind(getItem(position), mLongClickListener);
         } else {
-            ((VideoViewHolder) holder).bind(getItem(position), mLongClickListener);
-            ((VideoViewHolder) holder).bindChannelAvatar(mChannelClickListener);
+            VideoViewHolder vh = (VideoViewHolder) holder;
+            vh.bind(getItem(position), mLongClickListener);
+            vh.bindChannelAvatar(mChannelClickListener);
+            vh.bindDragHandle(mStartDragListener);
         }
     }
 
@@ -223,6 +258,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         private final TextView mTitle;
         private final TextView mMeta;
         private final View mOverflow;
+        private final View mDragHandle; // null on layouts without one
         private final ImageView mAvatar; // null on layouts without one
         private Video mVideo;
         private String mBoundThumbUrl;
@@ -238,6 +274,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             mTitle = itemView.findViewById(R.id.video_title);
             mMeta = itemView.findViewById(R.id.video_meta);
             mOverflow = itemView.findViewById(R.id.video_overflow);
+            mDragHandle = itemView.findViewById(R.id.video_drag_handle);
             mAvatar = itemView.findViewById(R.id.video_channel_avatar);
 
             itemView.setOnClickListener(v -> {
@@ -285,6 +322,25 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             bindProgress(video);
             bindReadiness(video);
             bindThumbnail(context, video);
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        void bindDragHandle(OnStartDragListener startDragListener) {
+            if (mDragHandle == null) {
+                return;
+            }
+            if (startDragListener == null) {
+                mDragHandle.setVisibility(View.GONE);
+                mDragHandle.setOnTouchListener(null);
+            } else {
+                mDragHandle.setVisibility(View.VISIBLE);
+                mDragHandle.setOnTouchListener((v, event) -> {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                        startDragListener.onStartDrag(this);
+                    }
+                    return false;
+                });
+            }
         }
 
         /**

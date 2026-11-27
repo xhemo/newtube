@@ -63,6 +63,25 @@ public final class DownloadMenu {
                     }));
         }
 
+        DownloadRegistry registry = DownloadRegistry.instance(context);
+        if (registry.items().size() > 1) {
+            dialog.appendSingleButton(UiOptionItem.from(context.getString(R.string.mobile_downloads_move_top),
+                    optionItem -> {
+                        dialog.closeDialog();
+                        registry.moveToTop(item.id);
+                    }));
+            dialog.appendSingleButton(UiOptionItem.from(context.getString(R.string.mobile_downloads_move_up),
+                    optionItem -> {
+                        dialog.closeDialog();
+                        registry.moveBy(item.id, -1);
+                    }));
+            dialog.appendSingleButton(UiOptionItem.from(context.getString(R.string.mobile_downloads_move_down),
+                    optionItem -> {
+                        dialog.closeDialog();
+                        registry.moveBy(item.id, 1);
+                    }));
+        }
+
         String subtitle = DownloadProgressText.of(context, item);
         dialog.showDialog(item.title + "\n" + subtitle);
     }
