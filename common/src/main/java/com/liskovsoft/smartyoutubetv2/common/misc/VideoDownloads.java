@@ -33,6 +33,13 @@ public final class VideoDownloads {
         /** A finished, playable local copy of this video (content:// or file://), or null. */
         @Nullable
         String localUriFor(String videoId);
+
+        /** Playable downloaded videos in folder order (newest first). */
+        List<Video> listPlayableVideos();
+
+        /** Next (+1) or previous (-1) playable video in the Downloads folder, or null. */
+        @Nullable
+        Video adjacentDownload(@Nullable Video current, int step, boolean wrap);
     }
 
     @Nullable
@@ -58,6 +65,17 @@ public final class VideoDownloads {
     public static List<Video> listSectionVideos() {
         Handler handler = sHandler;
         return handler != null ? handler.listSectionVideos() : Collections.<Video>emptyList();
+    }
+
+    public static List<Video> listPlayableVideos() {
+        Handler handler = sHandler;
+        return handler != null ? handler.listPlayableVideos() : Collections.<Video>emptyList();
+    }
+
+    @Nullable
+    public static Video adjacentDownload(@Nullable Video current, int step, boolean wrap) {
+        Handler handler = sHandler;
+        return handler != null ? handler.adjacentDownload(current, step, wrap) : null;
     }
 
     @Nullable

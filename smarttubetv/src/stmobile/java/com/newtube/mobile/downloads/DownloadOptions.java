@@ -61,6 +61,37 @@ public final class DownloadOptions {
     }
 
     /**
+     * ZNIPETUBE: Picks the best MP4 video option up to {@code maxHeight} (or highest available
+     * when {@code maxHeight <= 0}); falls back to the smallest video option if all exceed the cap.
+     */
+    @Nullable
+    public static DownloadOption pickVideoForMaxHeight(@Nullable List<DownloadOption> options, int maxHeight) {
+        if (options == null || options.isEmpty()) {
+            return null;
+        }
+        DownloadOption bestUnderCap = null;
+        DownloadOption smallest = null;
+        for (DownloadOption option : options) {
+            if (option == null || option.isAudioOnly()) {
+                continue;
+            }
+            if (smallest == null || option.height < smallest.height) {
+                smallest = option;
+            }
+            if (maxHeight <= 0) {
+                if (bestUnderCap == null || option.height > bestUnderCap.height) {
+                    bestUnderCap = option;
+                }
+            } else if (option.height <= maxHeight) {
+                if (bestUnderCap == null || option.height > bestUnderCap.height) {
+                    bestUnderCap = option;
+                }
+            }
+        }
+        return bestUnderCap != null ? bestUnderCap : smallest;
+    }
+
+    /**
      * Best AAC track of the original language. Every language variant of a dubbed video shares
      * the same itag (140), so the variant is recognized the way YouTube tags its URL:
      * {@code xtags=acont=original:lang=en} (surfaced by {@link MediaFormat#getLanguage()} as

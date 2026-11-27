@@ -269,7 +269,7 @@ public class VideoLoaderController extends BasePlayerController {
 
         if (next != null) {
             openVideoInt(next);
-        } else {
+        } else if (!getVideo().isDownloadPlayback()) {
             waitMetadataSync(getVideo(), true);
         }
 
@@ -776,7 +776,7 @@ public class VideoLoaderController extends BasePlayerController {
         //     the walk's own abort checkpoints instead.
         //   - warm: the fetch overlaps the rest of this open rather than starting after it.
         // Latest-wins and single-flighted, so a same-video call is a no-op, not a second request.
-        if (PlaybackPresenter.isPrefetchOnOpenEnabled()) {
+        if (PlaybackPresenter.isPrefetchOnOpenEnabled() && !item.isLocal()) {
             MediaServiceManager.instance().prefetchFormatInfo(item);
         }
 
@@ -879,7 +879,8 @@ public class VideoLoaderController extends BasePlayerController {
                 break;
             case PlayerConstants.PLAYBACK_MODE_LIST:
                 // if video has a playlist load next or restart playlist
-                if (video.hasNextPlaylist() || mPlaylist.getNext() != null) {
+                if (video.hasNextPlaylist() || mPlaylist.getNext() != null
+                        || (video.isDownloadPlayback() && VideoDownloads.adjacentDownload(video, 1, false) != null)) {
                     loadNext();
                 } else {
                     //restartPlaylistIfNeeded();
@@ -1056,7 +1057,8 @@ public class VideoLoaderController extends BasePlayerController {
      * won't auto-advance.
      */
     private void preloadNextVideoIfNeeded() {
-        if (isEmbedPlayer() || getPlayer() == null || getVideo() == null || getVideo().isLive) {
+        if (isEmbedPlayer() || getPlayer() == null || getVideo() == null || getVideo().isLive
+                || getVideo().isDownloadPlayback()) {
             return;
         }
 

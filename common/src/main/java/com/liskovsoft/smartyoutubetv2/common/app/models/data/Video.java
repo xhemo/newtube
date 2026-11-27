@@ -524,6 +524,11 @@ public final class Video {
         return localUri != null;
     }
 
+    /** ZNIPETUBE(downloads): true when playing an item from the Downloads folder. */
+    public boolean isDownloadPlayback() {
+        return downloadId != null && isLocal();
+    }
+
     /** NEWTUBE(downloads): a Downloads card whose file is not ready yet (queued, fetching, failed). */
     public boolean isPendingDownload() {
         return downloadId != null && localUri == null;

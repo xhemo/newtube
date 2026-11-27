@@ -38,6 +38,8 @@ final class DownloadJob {
     private final StreamFetcher mFetcher;
     private final Listener mListener;
     private long mLastNotifyMs;
+    @Nullable private File mVideoPart;
+    @Nullable private File mAudioPart;
 
     DownloadJob(Context context, DownloadItem item, DownloadRegistry registry, Listener listener) {
         mContext = context.getApplicationContext();
@@ -53,22 +55,22 @@ final class DownloadJob {
         mItem.error = null;
         mRegistry.notifyChanged();
 
-        File videoPart = mItem.isAudioOnly() ? null : new File(DownloadRegistry.partsDir(mContext), mItem.id + ".video");
-        File audioPart = mItem.audioItag != null ? new File(DownloadRegistry.partsDir(mContext), mItem.id + ".audio") : null;
+        mVideoPart = mItem.isAudioOnly() ? null : new File(DownloadRegistry.partsDir(mContext), mItem.id + ".video");
+        mAudioPart = mItem.audioItag != null ? new File(DownloadRegistry.partsDir(mContext), mItem.id + ".audio") : null;
 
         try {
             fetchThumbnail();
-            fetchParts(videoPart, audioPart);
+            fetchParts();
             if (mItem.cancelRequested) {
                 throw new StreamFetcher.CancelledException();
             }
-            publish(videoPart, audioPart);
+            publish(mVideoPart, mAudioPart);
             mItem.state = DownloadItem.STATE_DONE;
             mItem.error = null;
             retirePreviousCopies();
-            deleteParts(videoPart, audioPart);
+            deleteParts(mVideoPart, mAudioPart);
         } catch (StreamFetcher.CancelledException e) {
-            deleteParts(videoPart, audioPart);
+            deleteParts(mVideoPart, mAudioPart);
             mRegistry.remove(mItem);
             return;
         } catch (StreamFetcher.UrlRefusedException e) {
@@ -110,11 +112,11 @@ final class DownloadJob {
     /** Client routes to walk when googlevideo refuses the links, like the player's remint loop. */
     private static final int MAX_ROUTE_ATTEMPTS = 4;
 
-    private void fetchParts(@Nullable File videoPart, @Nullable File audioPart) throws IOException {
-        // The URLs from the enqueue moment serve a fresh job; a Retry (or a link the server
-        // meanwhile refused) resolves the same itags again from a fresh format info.
+    private void fetchParts() throws IOException {
+        // The URLs from the enqueue moment serve a fresh job; a Retry (or a deferred batch item,
+        // or a link the server refused) resolves the format info just in time.
         if (mItem.videoUrl == null && mItem.audioUrl == null) {
-            resolveUrls(videoPart, audioPart);
+            resolveUrls();
         } else if (mItem.audioUrl != null) {
             NetPath.log("download audio enqueue video=" + mItem.videoId + " itag=" + mItem.audioItag
                     + " track=" + mItem.audioTrack);
@@ -122,7 +124,7 @@ final class DownloadJob {
 
         for (int attempt = 1; ; attempt++) {
             try {
-                fetchPartsOnce(videoPart, audioPart);
+                fetchPartsOnce(mVideoPart, mAudioPart);
                 return;
             } catch (StreamFetcher.UrlRefusedException refused) {
                 if (attempt >= MAX_ROUTE_ATTEMPTS) {
@@ -139,7 +141,7 @@ final class DownloadJob {
                 VideoInfoService.instance().anchorRouteToVideo(mItem.videoId);
                 VideoInfoService.instance().markCurrentPlaybackRouteForbidden();
                 YouTubeServiceManager.instance().applyNoPlaybackFix();
-                resolveUrls(videoPart, audioPart);
+                resolveUrls();
             }
         }
     }
@@ -197,7 +199,7 @@ final class DownloadJob {
      * back to the original) would be spliced with the new stream, or skip the fetch outright
      * when the stale part is already longer.
      */
-    private void resolveUrls(@Nullable File videoPart, @Nullable File audioPart) throws IOException {
+    private void resolveUrls() throws IOException {
         MediaItemFormatInfo info;
         try {
             info = YouTubeMediaItemService.instance()
@@ -207,6 +209,24 @@ final class DownloadJob {
         }
         if (info == null || info.isUnplayable()) {
             throw new IOException("video unavailable");
+        }
+
+        // ZNIPETUBE: deferred batch downloads pick their video/audio itags right when their turn comes.
+        if (mItem.videoItag == null && mItem.kind == DownloadOption.KIND_VIDEO) {
+            List<DownloadOption> options = DownloadOptions.build(info.getAdaptiveFormats(), info.getUrlFormats());
+            DownloadOption picked = DownloadOptions.pickVideoForMaxHeight(options, mItem.targetMaxHeight);
+            if (picked == null) {
+                throw new StreamFetcher.UrlRefusedException(0);
+            }
+            mItem.videoItag = picked.video != null ? picked.video.getITag() : null;
+            mItem.audioItag = picked.audio != null ? picked.audio.getITag() : null;
+            mItem.qualityLabel = picked.qualityLabel;
+            mItem.audioTrack = DownloadOptions.audioTrackKey(picked.audio);
+            mItem.bytesTotal = picked.totalBytes;
+            if (mItem.audioItag != null && mAudioPart == null) {
+                mAudioPart = new File(DownloadRegistry.partsDir(mContext), mItem.id + ".audio");
+            }
+            mRegistry.notifyChanged();
         }
 
         MediaFormat video = mItem.videoItag != null ? findByItag(info.getAdaptiveFormats(), mItem.videoItag) : null;
@@ -231,17 +251,17 @@ final class DownloadJob {
         long audioLength = DownloadOptions.lengthOf(audio);
         String resolvedTrack = DownloadOptions.audioTrackKey(audio);
 
-        if (videoPart != null && DownloadOptions.mustRestartPart(lengthOfPart(videoPart), videoLength)) {
-            NetPath.log("download part-reset video=" + mItem.videoId + " part=video bytes=" + videoPart.length());
-            deletePart(videoPart);
+        if (mVideoPart != null && DownloadOptions.mustRestartPart(lengthOfPart(mVideoPart), videoLength)) {
+            NetPath.log("download part-reset video=" + mItem.videoId + " part=video bytes=" + mVideoPart.length());
+            deletePart(mVideoPart);
         }
         // The part's identity is its sidecar (written by fetchPartsOnce), not mItem.audioTrack:
         // the registry write is async and may not land before a process death.
-        if (audioPart != null && audio != null
-                && DownloadOptions.mustRestartAudioPart(audioPart, resolvedTrack, audioLength)) {
-            NetPath.log("download part-reset video=" + mItem.videoId + " part=audio bytes=" + audioPart.length()
-                    + " stored=" + DownloadOptions.readAudioPartTrack(audioPart) + " resolved=" + resolvedTrack);
-            deletePart(audioPart);
+        if (mAudioPart != null && audio != null
+                && DownloadOptions.mustRestartAudioPart(mAudioPart, resolvedTrack, audioLength)) {
+            NetPath.log("download part-reset video=" + mItem.videoId + " part=audio bytes=" + mAudioPart.length()
+                    + " stored=" + DownloadOptions.readAudioPartTrack(mAudioPart) + " resolved=" + resolvedTrack);
+            deletePart(mAudioPart);
         }
         if (resolvedTrack != null && !resolvedTrack.equals(mItem.audioTrack)) {
             mItem.audioTrack = resolvedTrack;

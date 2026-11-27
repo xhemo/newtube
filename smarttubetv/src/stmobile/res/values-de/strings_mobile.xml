@@ -1,3 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="mobile_playlist_download_all">Playlist herunterladen</string>
+    <string name="mobile_playlist_dl_loading">Wiedergabeliste wird geladen (%1$d Videos)…</string>
+    <string name="mobile_playlist_dl_pick_title">Wiedergabeliste herunterladen (%1$d Videos)</string>
+    <string name="mobile_playlist_dl_pick_subtitle_skip">%1$d bereits heruntergeladene oder aktive Videos werden übersprungen.</string>
+    <string name="mobile_playlist_dl_nothing_new">Alle Videos dieser Wiedergabeliste sind bereits heruntergeladen</string>
+    <string name="mobile_playlist_dl_no_videos">Keine herunterladbaren Videos in dieser Wiedergabeliste</string>
+    <string name="mobile_playlist_dl_start">Herunterladen</string>
+    <string name="mobile_playlist_dl_quality_best">Beste Qualität (bis 1080p)</string>
+    <string name="mobile_playlist_dl_progress_title">Wiedergabeliste wird heruntergeladen</string>
+    <string name="mobile_playlist_dl_overall">Video %1$d von %2$d · %3$d fertig</string>
+    <string name="mobile_playlist_dl_failed_count">%1$d fehlgeschlagen</string>
+    <string name="mobile_playlist_dl_finished_title">Playlist-Download abgeschlossen</string>
+    <string name="mobile_playlist_dl_finished_summary">%1$d von %2$d Videos heruntergeladen</string>
+    <string name="mobile_playlist_dl_background">Im Hintergrund</string>
+    <string name="mobile_playlist_dl_cancel_all">Abbrechen</string>
+    <string name="mobile_playlist_dl_done">Fertig</string>
 </resources>

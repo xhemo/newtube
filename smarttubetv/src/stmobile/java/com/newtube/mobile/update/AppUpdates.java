@@ -229,6 +229,10 @@ public final class AppUpdates implements AppUpdateCheckerListener {
 
     /** The update sheet opened: check, unless what it would show is already current. */
     public void refreshForScreen() {
+        if (!BuildConfig.IN_APP_UPDATES) {
+            setPhase(Phase.UP_TO_DATE);
+            return;
+        }
         if (restoreDownloaded()) {
             return;
         }
@@ -250,6 +254,10 @@ public final class AppUpdates implements AppUpdateCheckerListener {
     }
 
     public void check() {
+        if (!BuildConfig.IN_APP_UPDATES) {
+            setPhase(Phase.UP_TO_DATE);
+            return;
+        }
         if (mPhase == Phase.CHECKING || mPhase == Phase.DOWNLOADING) {
             return;
         }

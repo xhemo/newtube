@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- NewTube branding: override SmartTube's app_name for the mobile flavor only -->
-    <string name="app_name" translatable="false">NewTube</string>
+    <!-- ZnipeTube branding: override app_name for the mobile flavor -->
+    <string name="app_name" translatable="false">ZnipeTube</string>
     <string name="mobile_player_back">Back</string>
     <string name="mobile_player_minimize">Minimize</string>
     <string name="mobile_player_play">Play</string>
@@ -30,6 +30,22 @@
     <string name="mobile_player_next">Next</string>
     <string name="mobile_playlist_play_all">Play all</string>
     <string name="mobile_playlist_shuffle">Shuffle</string>
+    <string name="mobile_playlist_download_all">Download playlist</string>
+    <string name="mobile_playlist_dl_loading">Loading playlist (%1$d videos)…</string>
+    <string name="mobile_playlist_dl_pick_title">Download playlist (%1$d videos)</string>
+    <string name="mobile_playlist_dl_pick_subtitle_skip">%1$d already downloaded or queued will be skipped.</string>
+    <string name="mobile_playlist_dl_nothing_new">All videos in this playlist are already downloaded</string>
+    <string name="mobile_playlist_dl_no_videos">No downloadable videos in this playlist</string>
+    <string name="mobile_playlist_dl_start">Download</string>
+    <string name="mobile_playlist_dl_quality_best">Best available (up to 1080p)</string>
+    <string name="mobile_playlist_dl_progress_title">Downloading playlist</string>
+    <string name="mobile_playlist_dl_overall">Video %1$d of %2$d · %3$d done</string>
+    <string name="mobile_playlist_dl_failed_count">%1$d failed</string>
+    <string name="mobile_playlist_dl_finished_title">Playlist download finished</string>
+    <string name="mobile_playlist_dl_finished_summary">%1$d of %2$d videos downloaded</string>
+    <string name="mobile_playlist_dl_background">Background</string>
+    <string name="mobile_playlist_dl_cancel_all">Cancel all</string>
+    <string name="mobile_playlist_dl_done">Done</string>
     <!-- Shown after Shuffle, because it also turns the player's repeat mode to shuffle -->
     <!-- Pinch-zoom hint chip, same copy as the YouTube app -->
     <string name="mobile_player_zoom_fill">Zoomed to fill</string>

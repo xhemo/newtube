@@ -71,6 +71,62 @@ public final class DownloadsBridge implements VideoDownloads.Handler {
     }
 
     @Override
+    public List<Video> listPlayableVideos() {
+        List<Video> playable = new ArrayList<>();
+        DownloadStorage storage = new DownloadStorage(mContext);
+        for (Video card : listSectionVideos()) {
+            if (card != null && card.isLocal() && card.hasVideo() && storage.exists(card.localUri)) {
+                playable.add(card);
+            }
+        }
+        return playable;
+    }
+
+    @Override
+    @Nullable
+    public Video adjacentDownload(@Nullable Video current, int step, boolean wrap) {
+        if (current == null || step == 0) {
+            return null;
+        }
+        List<Video> playable = listPlayableVideos();
+        if (playable.isEmpty()) {
+            return null;
+        }
+        int currentIndex = findDownloadIndex(playable, current);
+        if (currentIndex < 0) {
+            return playable.get(0);
+        }
+        if (playable.size() <= 1) {
+            return null;
+        }
+        int targetIndex = currentIndex + step;
+        if (wrap) {
+            targetIndex = ((targetIndex % playable.size()) + playable.size()) % playable.size();
+        } else if (targetIndex < 0 || targetIndex >= playable.size()) {
+            return null;
+        }
+        return playable.get(targetIndex);
+    }
+
+    private static int findDownloadIndex(List<Video> playable, Video current) {
+        if (current.downloadId != null) {
+            for (int i = 0; i < playable.size(); i++) {
+                if (current.downloadId.equals(playable.get(i).downloadId)) {
+                    return i;
+                }
+            }
+        }
+        if (current.videoId != null) {
+            for (int i = 0; i < playable.size(); i++) {
+                if (current.videoId.equals(playable.get(i).videoId)) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    @Override
     @Nullable
     public String localUriFor(String videoId) {
         DownloadItem item = DownloadRegistry.instance(mContext).findDone(videoId, DownloadOption.KIND_VIDEO);

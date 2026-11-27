@@ -89,6 +89,17 @@
         android:theme="@style/Theme.NewTube"
         tools:replace="android:name,android:theme">
 
+        <!-- ZNIPETUBE: FileProvider for app-private download files (hidden from gallery, still shareable). -->
+        <provider
+            android:name="com.newtube.mobile.downloads.DownloadsFileProvider"
+            android:authorities="${applicationId}.downloads_provider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/znipe_download_paths" />
+        </provider>
+
         <!-- The TV manifest makes Splash singleInstance, which puts it in a separate task and
              forces Android's non-overridable cross-task slide when it routes into mobile Home.
              Keep the launcher and Home in the same normal phone task. -->

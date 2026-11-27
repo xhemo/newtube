@@ -1,14 +1,10 @@
 package com.newtube.mobile.downloads;
 
 import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.media.MediaMuxer;
-import android.media.MediaScannerConnection;
 import android.net.Uri;
-import android.os.Build;
 import android.os.ParcelFileDescriptor;
-import android.provider.MediaStore;
 
 import androidx.annotation.Nullable;
 
@@ -19,18 +15,17 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 
 /**
- * Where finished downloads live, and how they are opened, shared and deleted.
+ * ZNIPETUBE: Where finished downloads live, and how they are opened, shared and deleted.
  *
- * <p>Android 10+: the public media collections ({@code Movies/NewTube}, {@code Music/NewTube})
- * through MediaStore - no storage permission, the files show up in the gallery and any file
- * manager, and the app keeps write access to what it created. The muxer writes straight into
- * the collection's file descriptor, so a finished file is never copied.
- *
- * <p>Android 7-9: {@code Android/media/<package>/NewTube} - the one public location an app can
- * write without a runtime permission there; a media scan makes it visible.
+ * <p>Stored in app-private storage ({@code Android/data/<package>/files/downloads} with a
+ * {@code .nomedia} marker, falling back to internal {@code files/downloads_media}) instead of the
+ * public MediaStore collections. That keeps downloaded videos out of the phone's Gallery app,
+ * requires no storage permissions on any Android version, and works uniformly with {@link MediaMuxer}.
  */
 final class DownloadStorage {
-    private static final String FOLDER = "NewTube";
+    private static final String PRIVATE_EXT_DIR = "downloads";
+    private static final String PRIVATE_INT_DIR = "downloads_media";
+    private static final String NOMEDIA_FILE = ".nomedia";
 
     /** An output the muxer can write to, plus what is needed to finish or abandon it. */
     static final class Target {
@@ -52,64 +47,25 @@ final class DownloadStorage {
     }
 
     Target create(String fileName, boolean audioOnly) throws IOException {
-        String mime = audioOnly ? "audio/mp4" : "video/mp4";
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ContentResolver resolver = mContext.getContentResolver();
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
-            values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                    (audioOnly ? "Music" : "Movies") + File.separator + FOLDER);
-            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-
-            Uri collection = audioOnly
-                    ? MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                    : MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-            Uri uri = resolver.insert(collection, values);
-            if (uri == null) {
-                throw new IOException("media store refused the file");
-            }
-            ParcelFileDescriptor pfd = resolver.openFileDescriptor(uri, "rw");
-            if (pfd == null) {
-                resolver.delete(uri, null, null);
-                throw new IOException("media store file not writable");
-            }
-            return new Target(uri, null, pfd);
-        }
-
-        File dir = legacyDir();
+        File dir = privateMediaDir();
         if (dir == null) {
-            throw new IOException("no external storage");
+            throw new IOException("no private download directory available");
         }
         File file = uniqueFile(dir, fileName);
         return new Target(Uri.fromFile(file), file, null);
     }
 
     MediaMuxer openMuxer(Target target) throws IOException {
-        if (target.pfd != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                return new MediaMuxer(target.pfd.getFileDescriptor(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-            }
-            throw new IOException("descriptor muxing needs Android 8");
-        }
         if (target.file == null) {
             throw new IOException("no output path");
         }
         return new MediaMuxer(target.file.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
     }
 
-    /** Publishes the finished file. */
+    /** Finalizes the file without publishing it to MediaStore/Gallery. */
     void commit(Target target) throws IOException {
         if (target.pfd != null) {
             target.pfd.close();
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                mContext.getContentResolver().update(target.uri, values, null, null);
-            }
-        } else if (target.file != null) {
-            MediaScannerConnection.scanFile(mContext, new String[]{target.file.getAbsolutePath()}, null, null);
         }
     }
 
@@ -135,9 +91,7 @@ final class DownloadStorage {
             }
             if (ContentResolver.SCHEME_FILE.equals(uri.getScheme()) && uri.getPath() != null) {
                 File file = new File(uri.getPath());
-                boolean deleted = file.delete();
-                MediaScannerConnection.scanFile(mContext, new String[]{file.getAbsolutePath()}, null, null);
-                return deleted;
+                return file.delete();
             }
         } catch (SecurityException | IllegalArgumentException e) {
             return false;
@@ -145,7 +99,7 @@ final class DownloadStorage {
         return false;
     }
 
-    /** True when the finished file can still be opened (not removed by the user or a reinstall). */
+    /** True when the finished file can still be opened. */
     boolean exists(@Nullable String uriString) {
         if (uriString == null) {
             return false;
@@ -159,7 +113,7 @@ final class DownloadStorage {
         } catch (FileNotFoundException | SecurityException | IllegalArgumentException e) {
             return false;
         } catch (IOException e) {
-            return true; // close() failed after a successful open
+            return true;
         }
     }
 
@@ -179,7 +133,7 @@ final class DownloadStorage {
         }
     }
 
-    /** A URI other apps may read (share sheet); MediaStore URIs already are, files go via the provider. */
+    /** A URI other apps may read (share sheet) via our downloads FileProvider. */
     @Nullable
     Uri shareUri(@Nullable String uriString) {
         if (uriString == null) {
@@ -187,22 +141,38 @@ final class DownloadStorage {
         }
         Uri uri = Uri.parse(uriString);
         if (ContentResolver.SCHEME_FILE.equals(uri.getScheme()) && uri.getPath() != null) {
-            return FileHelpers.getFileUri(mContext, uri.getPath());
+            File file = new File(uri.getPath());
+            try {
+                return DownloadsFileProvider.getUriForFile(mContext, mContext.getPackageName() + ".downloads_provider", file);
+            } catch (IllegalArgumentException e) {
+                return FileHelpers.getFileUri(mContext, uri.getPath());
+            }
         }
         return uri;
     }
 
     @Nullable
-    private File legacyDir() {
-        File[] dirs = mContext.getExternalMediaDirs();
-        File base = dirs != null && dirs.length > 0 ? dirs[0] : null;
-        if (base == null) {
+    private File privateMediaDir() {
+        File dir = mContext.getExternalFilesDir(PRIVATE_EXT_DIR);
+        if (dir == null) {
+            dir = new File(mContext.getFilesDir(), PRIVATE_INT_DIR);
+        }
+        if (!dir.exists() && !dir.mkdirs()) {
             return null;
         }
-        File dir = new File(base, FOLDER);
-        //noinspection ResultOfMethodCallIgnored
-        dir.mkdirs();
+        ensureNomedia(dir);
         return dir.isDirectory() ? dir : null;
+    }
+
+    private static void ensureNomedia(File dir) {
+        File nomedia = new File(dir, NOMEDIA_FILE);
+        if (!nomedia.exists()) {
+            try {
+                //noinspection ResultOfMethodCallIgnored
+                nomedia.createNewFile();
+            } catch (IOException ignored) {
+            }
+        }
     }
 
     private static File uniqueFile(File dir, String fileName) {

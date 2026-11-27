@@ -31,6 +31,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.BrowseProcessorManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.NetPath;
 import com.liskovsoft.smartyoutubetv2.common.misc.PhoneUi;
+import com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
@@ -250,6 +251,19 @@ public class SuggestionsController extends BasePlayerController {
 
     @Override
     public void onNewVideo(Video video) {
+        // ZNIPETUBE(downloads): offline/downloaded playback navigates within Downloads, never online /next.
+        if (video != null && video.isDownloadPlayback()) {
+            disposeActions();
+            mPendingListenerMetadata = null;
+            mLoadedVideoId = null;
+            mEagerDelivered = false;
+            mEagerVideoId = null;
+            if (isPlayerAlive()) {
+                bindDownloadSuggestions(video);
+            }
+            return;
+        }
+
         // NEWTUBE(mobile): an error-recovery reload re-enters here with the SAME video (see
         // VideoLoaderController.mReloadVideo: 403 url-regen, engine restarts...). Its metadata is
         // already delivered and rendered - a re-fetch would visibly wipe and repopulate the related
@@ -385,6 +399,12 @@ public class SuggestionsController extends BasePlayerController {
      */
     @Override
     public void onVideoLoaded(Video item) {
+        if (item != null && item.isDownloadPlayback()) {
+            mLoadedVideoId = item.videoId;
+            bindDownloadSuggestions(item);
+            return;
+        }
+
         // NEWTUBE(mobile): normally onInit already replayed this (it runs a whole video-load
         // earlier); this covers the case where the view arrived without an onInit of its own.
         deliverPendingViewMetadata();
@@ -634,6 +654,10 @@ public class SuggestionsController extends BasePlayerController {
         if (isEmbedPlayer()) {
             return;
         }
+        if (video != null && video.isDownloadPlayback()) {
+            bindDownloadSuggestions(video);
+            return;
+        }
 
         if (sEagerSuggestionsEnabled) {
             NetPath.log(NetPath.context() + " suggest fetch +" + NetPath.elapsedMs()
@@ -723,9 +747,31 @@ public class SuggestionsController extends BasePlayerController {
         mActions.add(metadataAction);
     }
 
+    private void bindDownloadSuggestions(Video video) {
+        PlaybackView player = getPlayer();
+        if (player == null || video == null) {
+            return;
+        }
+        mSuggestionsDeliveredVideoId = video.videoId;
+        player.clearSuggestions();
+        List<Video> downloads = VideoDownloads.listPlayableVideos();
+        if (!downloads.isEmpty()) {
+            VideoGroup group = VideoGroup.from(downloads);
+            group.setTitle(getContext().getString(R.string.header_downloads));
+            group.setId(VideoDownloads.SECTION_ID);
+            group.setAction(VideoGroup.ACTION_REPLACE);
+            player.updateSuggestions(group);
+        }
+        player.setNextTitle(getNext());
+    }
+
     public Video getNext() {
         if (getPlayer() == null || getVideo() == null) {
             return null;
+        }
+
+        if (getVideo().isDownloadPlayback()) {
+            return VideoDownloads.adjacentDownload(getVideo(), 1, true);
         }
 
         Video result = null;
@@ -746,6 +792,10 @@ public class SuggestionsController extends BasePlayerController {
     public Video getPrevious() {
         if (getPlayer() == null || getVideo() == null) {
             return null;
+        }
+
+        if (getVideo().isDownloadPlayback()) {
+            return VideoDownloads.adjacentDownload(getVideo(), -1, true);
         }
 
         Video result = getPreviousFromGroup(getVideo());
@@ -769,6 +819,10 @@ public class SuggestionsController extends BasePlayerController {
     public boolean hasPrevious() {
         if (getPlayer() == null || getVideo() == null) {
             return false;
+        }
+
+        if (getVideo().isDownloadPlayback()) {
+            return VideoDownloads.adjacentDownload(getVideo(), -1, true) != null;
         }
 
         return getPreviousFromGroup(getVideo()) != null || Playlist.instance().getPrevious() != null;

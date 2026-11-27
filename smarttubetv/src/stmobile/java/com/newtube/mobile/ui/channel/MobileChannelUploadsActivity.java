@@ -222,6 +222,11 @@ public class MobileChannelUploadsActivity extends MobileActivity
             public void onShuffle() {
                 shuffle();
             }
+
+            @Override
+            public void onDownloadAll() {
+                downloadAll();
+            }
         });
 
         mLoadMoreFooter = new LoadMoreFailureAdapter(this::retryLoadMore);
@@ -386,6 +391,11 @@ public class MobileChannelUploadsActivity extends MobileActivity
         QueuePlaybackMode.shuffle(opening.getPlaylistId());
 
         onVideoClicked(opening);
+    }
+
+    private void downloadAll() {
+        com.newtube.mobile.downloads.PlaylistBatchDownloader.start(
+                this, mVideos, mLastGroup, mTitleView.getText());
     }
 
     /** Random pick among the rows in hand (the loaded page), never the "no items" case. */

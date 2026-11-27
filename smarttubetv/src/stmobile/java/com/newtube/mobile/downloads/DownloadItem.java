@@ -28,9 +28,11 @@ public final class DownloadItem {
     @Nullable public final String thumbUrl;
     /** {@link DownloadOption#KIND_VIDEO} or {@link DownloadOption#KIND_AUDIO}. */
     public final int kind;
-    @Nullable public final String qualityLabel;
-    @Nullable public final String videoItag;
-    @Nullable public final String audioItag;
+    @Nullable public volatile String qualityLabel;
+    @Nullable public volatile String videoItag;
+    @Nullable public volatile String audioItag;
+    /** ZNIPETUBE: max height cap for deferred batch resolution (0 = best available H.264+AAC). */
+    public int targetMaxHeight;
     /**
      * Which language variant of {@link #audioItag} was picked ({@link DownloadOptions#audioTrackKey}):
      * every dub shares the itag, so a re-resolve must match this too, and a kept audio part is
@@ -88,6 +90,16 @@ public final class DownloadItem {
         return item;
     }
 
+    /** ZNIPETUBE: creates a queued video download whose exact itags resolve when its turn comes. */
+    public static DownloadItem createBatchVideo(String videoId, String title, @Nullable String author,
+                                                @Nullable String thumbUrl, int targetMaxHeight) {
+        String label = targetMaxHeight > 0 ? targetMaxHeight + "p" : "Best";
+        DownloadItem item = new DownloadItem(UUID.randomUUID().toString(), videoId, title, author, thumbUrl,
+                DownloadOption.KIND_VIDEO, label, null, null, System.currentTimeMillis());
+        item.targetMaxHeight = targetMaxHeight;
+        return item;
+    }
+
     public boolean isAudioOnly() {
         return kind == DownloadOption.KIND_AUDIO;
     }
@@ -124,6 +136,7 @@ public final class DownloadItem {
         json.putOpt("qualityLabel", qualityLabel);
         json.putOpt("videoItag", videoItag);
         json.putOpt("audioItag", audioItag);
+        json.put("targetMaxHeight", targetMaxHeight);
         json.putOpt("audioTrack", audioTrack);
         json.put("createdAt", createdAt);
         json.put("state", state);
@@ -143,6 +156,7 @@ public final class DownloadItem {
                 optString(json, "author"), optString(json, "thumbUrl"), json.optInt("kind", DownloadOption.KIND_VIDEO),
                 optString(json, "qualityLabel"), optString(json, "videoItag"), optString(json, "audioItag"),
                 json.optLong("createdAt", 0));
+        item.targetMaxHeight = json.optInt("targetMaxHeight", 0);
         item.audioTrack = optString(json, "audioTrack");
         item.state = json.optInt("state", STATE_FAILED);
         item.bytesDone = json.optLong("bytesDone", 0);
