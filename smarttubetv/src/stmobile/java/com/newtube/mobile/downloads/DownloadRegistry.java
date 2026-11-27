@@ -22,6 +22,7 @@ import java.io.FileInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
@@ -48,6 +49,7 @@ public final class DownloadRegistry {
     public static final int SORT_OLDEST = 1;
     public static final int SORT_TITLE = 2;
     public static final int SORT_CUSTOM = 3;
+    public static final int SORT_SHUFFLE = 4;
 
     public static final int VIEW_GRID = 0;
     public static final int VIEW_LIST = 1;
@@ -128,6 +130,7 @@ public final class DownloadRegistry {
                 });
                 return result;
             case SORT_CUSTOM:
+            case SORT_SHUFFLE:
                 return result;
             case SORT_NEWEST:
             default:
@@ -170,6 +173,21 @@ public final class DownloadRegistry {
             mItems.addAll(reordered);
         }
         prefs().edit().putInt(KEY_SORT_MODE, SORT_CUSTOM).apply();
+        notifyChanged();
+    }
+
+    /** ZNIPETUBE: Freshly shuffles download order, persists it, and activates SORT_SHUFFLE. */
+    public void shuffleOrder() {
+        synchronized (this) {
+            if (mItems.size() > 1) {
+                String previousFirstId = mItems.get(0).id;
+                Collections.shuffle(mItems);
+                if (mItems.get(0).id.equals(previousFirstId)) {
+                    Collections.swap(mItems, 0, 1);
+                }
+            }
+        }
+        prefs().edit().putInt(KEY_SORT_MODE, SORT_SHUFFLE).apply();
         notifyChanged();
     }
 
@@ -276,7 +294,8 @@ public final class DownloadRegistry {
 
     public void add(DownloadItem item) {
         synchronized (this) {
-            if (getSortMode() == SORT_CUSTOM) {
+            int mode = getSortMode();
+            if (mode == SORT_CUSTOM || mode == SORT_SHUFFLE) {
                 mItems.add(0, item);
             } else {
                 mItems.add(item);

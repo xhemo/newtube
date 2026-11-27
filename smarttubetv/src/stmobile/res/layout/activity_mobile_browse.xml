@@ -73,7 +73,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="@id/mobile_title_bar" />
 
-    <!-- ZNIPETUBE: Downloads sort, reorder lock, list/grid toggle & storage summary bar. -->
+    <!-- ZNIPETUBE: Decluttered Downloads toolbar (normal / reorder / multi-select) + storage bar. -->
     <LinearLayout
         android:id="@+id/mobile_downloads_bar"
         android:layout_width="0dp"
@@ -86,12 +86,13 @@
         app:layout_constraintTop_toBottomOf="@id/mobile_title_bar">
 
         <LinearLayout
+            android:id="@+id/mobile_downloads_normal_row"
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="12dp"
-            android:paddingEnd="8dp">
+            android:paddingEnd="4dp">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mobile_downloads_sort_btn"
@@ -115,53 +116,20 @@
                 app:iconSize="18dp"
                 app:iconTint="@color/mobile_color_on_surface" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/mobile_downloads_recent_btn"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginStart="6dp"
-                android:backgroundTint="@color/mobile_color_subscribed_button"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minWidth="0dp"
-                android:minHeight="36dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="@string/mobile_downloads_recent_chip"
-                android:textAllCaps="false"
-                android:textColor="@color/mobile_color_on_surface"
-                android:textSize="13sp"
-                android:visibility="gone"
-                app:cornerRadius="18dp" />
-
             <View
                 android:layout_width="0dp"
                 android:layout_height="0dp"
                 android:layout_weight="1" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/mobile_downloads_reorder_btn"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginEnd="4dp"
-                android:backgroundTint="@color/mobile_color_subscribed_button"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minWidth="0dp"
-                android:minHeight="36dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="12dp"
-                android:text="@string/mobile_downloads_reorder_unlock"
-                android:textAllCaps="false"
-                android:textColor="@color/mobile_color_on_surface"
-                android:textSize="13sp"
-                app:cornerRadius="18dp"
-                app:icon="@drawable/ic_downloads_drag_handle"
-                app:iconPadding="5dp"
-                app:iconSize="18dp"
-                app:iconTint="@color/mobile_color_on_surface" />
+            <ImageButton
+                android:id="@+id/mobile_downloads_shuffle_btn"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mobile_downloads_sort_shuffle"
+                android:padding="9dp"
+                android:src="@drawable/ic_player_shuffle"
+                app:tint="@color/mobile_color_on_surface" />
 
             <ImageButton
                 android:id="@+id/mobile_downloads_view_btn"
@@ -171,6 +139,133 @@
                 android:contentDescription="@string/mobile_downloads_view_list"
                 android:padding="8dp"
                 android:src="@drawable/ic_downloads_view_list" />
+
+            <ImageButton
+                android:id="@+id/mobile_downloads_more_btn"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mobile_downloads_more"
+                android:padding="8dp"
+                android:src="@drawable/ic_mobile_more_vert" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/mobile_downloads_reorder_row"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/mobile_downloads_drag_reorder"
+                android:textColor="@color/mobile_color_on_surface"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/mobile_downloads_reorder_done_btn"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:backgroundTint="@color/mobile_color_inverse_surface"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="36dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="12dp"
+                android:text="@string/mobile_downloads_reorder_done"
+                android:textAllCaps="false"
+                android:textColor="@color/mobile_color_on_inverse_surface"
+                android:textSize="13sp"
+                app:cornerRadius="18dp"
+                app:icon="@drawable/ic_mobile_check"
+                app:iconPadding="5dp"
+                app:iconSize="18dp"
+                app:iconTint="@color/mobile_color_on_inverse_surface" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/mobile_downloads_select_row"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/mobile_downloads_select_count"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/mobile_color_on_surface"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                tools:text="3 selected" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/mobile_downloads_select_all_btn"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="6dp"
+                android:backgroundTint="@color/mobile_color_subscribed_button"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="36dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/mobile_downloads_select_all"
+                android:textAllCaps="false"
+                android:textColor="@color/mobile_color_on_surface"
+                android:textSize="13sp"
+                app:cornerRadius="18dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/mobile_downloads_delete_btn"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:backgroundTint="@color/mobile_color_inverse_surface"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="36dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="12dp"
+                android:text="@string/mobile_downloads_delete_action"
+                android:textAllCaps="false"
+                android:textColor="@color/mobile_color_on_inverse_surface"
+                android:textSize="13sp"
+                app:cornerRadius="18dp"
+                app:icon="@drawable/ic_comment_delete"
+                app:iconPadding="4dp"
+                app:iconSize="16dp"
+                app:iconTint="@color/mobile_color_on_inverse_surface" />
+
+            <ImageButton
+                android:id="@+id/mobile_downloads_select_close_btn"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mobile_downloads_close_select"
+                android:padding="9dp"
+                android:src="@drawable/ic_sheet_close" />
 
         </LinearLayout>
 

@@ -7,6 +7,7 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
@@ -65,6 +66,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     private OnVideoClickListener mChannelClickListener;
     private boolean mCompactListMode;
     private OnStartDragListener mStartDragListener;
+    private boolean mSelectionMode;
+    private final java.util.Set<String> mSelectedIds = new java.util.HashSet<>();
     /** Held here; ChannelAvatars holds it weakly, so it goes away with this adapter. */
     private final ChannelAvatars.Listener mAvatarListener = this::onAvatarsChanged;
 
@@ -122,6 +125,34 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         if (changed && mCompactListMode && getItemCount() > 0) {
             notifyItemRangeChanged(0, getItemCount(), PAYLOAD_DRAG);
         }
+    }
+
+    /** ZNIPETUBE: returns a stable key for multi-select (downloadId first, falling back to videoId). */
+    public static String selectionKeyOf(Video video) {
+        if (video == null) {
+            return null;
+        }
+        return video.downloadId != null ? video.downloadId : video.videoId;
+    }
+
+    public void setSelectionState(boolean enabled, java.util.Collection<String> selectedIds) {
+        boolean modeChanged = mSelectionMode != enabled;
+        mSelectionMode = enabled;
+        mSelectedIds.clear();
+        if (enabled && selectedIds != null) {
+            mSelectedIds.addAll(selectedIds);
+        }
+        if (getItemCount() > 0 && (modeChanged || enabled)) {
+            notifyItemRangeChanged(0, getItemCount(), PAYLOAD_SELECT);
+        }
+    }
+
+    private boolean isVideoSelected(Video video) {
+        if (!mSelectionMode || video == null) {
+            return false;
+        }
+        String key = selectionKeyOf(video);
+        return key != null && mSelectedIds.contains(key);
     }
 
     /**
@@ -186,10 +217,11 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         if (holder instanceof ChannelViewHolder) {
             ((ChannelViewHolder) holder).bind(getItem(position), mLongClickListener);
         } else {
+            Video video = getItem(position);
             VideoViewHolder vh = (VideoViewHolder) holder;
-            vh.bind(getItem(position), mLongClickListener);
+            vh.bind(video, mLongClickListener);
             vh.bindChannelAvatar(mChannelClickListener);
-            vh.bindDragHandle(mStartDragListener);
+            vh.bindActionControls(mLongClickListener, mStartDragListener, mSelectionMode, isVideoSelected(video));
         }
     }
 
@@ -236,17 +268,20 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     private static final Object PAYLOAD_AVATAR = new Object();
     /** ZNIPETUBE: reorder mode unlocked/locked in Downloads list view. */
     private static final Object PAYLOAD_DRAG = new Object();
+    /** ZNIPETUBE: multi-select mode / selection change in Downloads. */
+    private static final Object PAYLOAD_SELECT = new Object();
 
     @Override
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position,
             @NonNull java.util.List<Object> payloads) {
         if (!payloads.isEmpty() && holder instanceof VideoViewHolder) {
             VideoViewHolder card = (VideoViewHolder) holder;
+            Video video = getItem(position);
             if (payloads.contains(PAYLOAD_SYNC)) {
-                card.bindPartial(getItem(position));
+                card.bindPartial(video);
             }
-            if (payloads.contains(PAYLOAD_DRAG)) {
-                card.bindDragHandle(mStartDragListener);
+            if (payloads.contains(PAYLOAD_DRAG) || payloads.contains(PAYLOAD_SELECT)) {
+                card.bindActionControls(mLongClickListener, mStartDragListener, mSelectionMode, isVideoSelected(video));
             }
             // A sync can also bring the card its channel (Video.sync after playback).
             card.bindChannelAvatar(mChannelClickListener);
@@ -268,6 +303,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         private final TextView mMeta;
         private final View mOverflow;
         private final View mDragHandle; // null on layouts without one
+        private final CheckBox mSelectBox; // null on layouts without one
         private final ImageView mAvatar; // null on layouts without one
         private Video mVideo;
         private String mBoundThumbUrl;
@@ -284,6 +320,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             mMeta = itemView.findViewById(R.id.video_meta);
             mOverflow = itemView.findViewById(R.id.video_overflow);
             mDragHandle = itemView.findViewById(R.id.video_drag_handle);
+            mSelectBox = itemView.findViewById(R.id.video_select_box);
             mAvatar = itemView.findViewById(R.id.video_channel_avatar);
 
             itemView.setOnClickListener(v -> {
@@ -334,21 +371,44 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         }
 
         @SuppressLint("ClickableViewAccessibility")
-        void bindDragHandle(OnStartDragListener startDragListener) {
-            if (mDragHandle == null) {
+        void bindActionControls(OnVideoLongClickListener longClickListener,
+                                OnStartDragListener startDragListener,
+                                boolean selectionMode, boolean selected) {
+            if (selectionMode) {
+                if (mOverflow != null) {
+                    mOverflow.setVisibility(View.INVISIBLE);
+                }
+                if (mDragHandle != null) {
+                    mDragHandle.setVisibility(View.GONE);
+                    mDragHandle.setOnTouchListener(null);
+                }
+                if (mSelectBox != null) {
+                    mSelectBox.setVisibility(View.VISIBLE);
+                    mSelectBox.setChecked(selected);
+                }
                 return;
             }
-            if (startDragListener == null) {
-                mDragHandle.setVisibility(View.GONE);
-                mDragHandle.setOnTouchListener(null);
-            } else {
-                mDragHandle.setVisibility(View.VISIBLE);
-                mDragHandle.setOnTouchListener((v, event) -> {
-                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                        startDragListener.onStartDrag(this);
-                    }
-                    return false;
-                });
+            if (mSelectBox != null) {
+                mSelectBox.setVisibility(View.GONE);
+                mSelectBox.setChecked(false);
+            }
+            if (mOverflow != null) {
+                mOverflow.setVisibility(longClickListener == null || startDragListener != null
+                        ? View.GONE : View.VISIBLE);
+            }
+            if (mDragHandle != null) {
+                if (startDragListener == null) {
+                    mDragHandle.setVisibility(View.GONE);
+                    mDragHandle.setOnTouchListener(null);
+                } else {
+                    mDragHandle.setVisibility(View.VISIBLE);
+                    mDragHandle.setOnTouchListener((v, event) -> {
+                        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                            startDragListener.onStartDrag(this);
+                        }
+                        return false;
+                    });
+                }
             }
         }
 

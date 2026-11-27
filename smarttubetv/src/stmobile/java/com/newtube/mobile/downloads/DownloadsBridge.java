@@ -2,19 +2,30 @@ package com.newtube.mobile.downloads;
 
 import android.content.Context;
 import android.net.Uri;
+import android.os.AsyncTask;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.StatFs;
 
 import androidx.annotation.Nullable;
 
+import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
+import com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
 import com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads;
 import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.liskovsoft.youtubeapi.service.YouTubeMediaItemService;
+import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The phone's implementation of the shared {@link VideoDownloads.Handler} seam, and the one
@@ -91,6 +102,98 @@ public final class DownloadsBridge implements VideoDownloads.Handler {
                 DownloadMenu.delete(mContext, item);
             }
         }
+    }
+
+    public interface BatchDeleteCallback {
+        void onFinished(int deletedDownloads, int removedFromPlaylists);
+    }
+
+    public static boolean isSignedIn() {
+        try {
+            return YouTubeServiceManager.instance().getSignInService().isSigned();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * ZNIPETUBE: Deletes multiple downloads by their download IDs and optionally removes
+     * those videos from every user playlist that currently contains them.
+     */
+    public void deleteBatch(Collection<String> downloadIds, boolean removeFromPlaylists,
+                            @Nullable BatchDeleteCallback callback) {
+        if (downloadIds == null || downloadIds.isEmpty()) {
+            if (callback != null) {
+                new Handler(Looper.getMainLooper()).post(() -> callback.onFinished(0, 0));
+            }
+            return;
+        }
+        DownloadRegistry registry = DownloadRegistry.instance(mContext);
+        Set<String> uniqueVideoIds = new LinkedHashSet<>();
+        int deletedCount = 0;
+        for (String id : downloadIds) {
+            DownloadItem item = id != null ? registry.find(id) : null;
+            if (item == null) {
+                continue;
+            }
+            if (item.isActive()) {
+                MobileDownloadService.cancel(mContext, item);
+            }
+            DownloadMenu.delete(mContext, item);
+            deletedCount++;
+            if (item.videoId != null && !item.videoId.isEmpty()) {
+                uniqueVideoIds.add(item.videoId);
+            }
+        }
+        int finalDeleted = deletedCount;
+        Handler mainHandler = new Handler(Looper.getMainLooper());
+        if (!removeFromPlaylists || uniqueVideoIds.isEmpty() || !isSignedIn()) {
+            if (callback != null) {
+                mainHandler.post(() -> callback.onFinished(finalDeleted, 0));
+            }
+            return;
+        }
+        AsyncTask.THREAD_POOL_EXECUTOR.execute(() -> {
+            int playlistRemovals = 0;
+            try {
+                MediaItemService mediaItemService = YouTubeMediaItemService.instance();
+                for (String videoId : uniqueVideoIds) {
+                    try {
+                        List<PlaylistInfo> playlists = mediaItemService
+                                .getPlaylistsInfoObserve(videoId)
+                                .blockingFirst();
+                        if (playlists == null) {
+                            continue;
+                        }
+                        for (PlaylistInfo info : playlists) {
+                            if (info != null && info.isSelected() && info.getPlaylistId() != null) {
+                                try {
+                                    mediaItemService.removeFromPlaylistObserve(info.getPlaylistId(), videoId)
+                                            .ignoreElements()
+                                            .blockingAwait();
+                                    playlistRemovals++;
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            int finalRemovals = playlistRemovals;
+            mainHandler.post(() -> {
+                if (finalRemovals > 0) {
+                    try {
+                        BrowsePresenter.instance(mContext).onPlaylistEdited();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (callback != null) {
+                    callback.onFinished(finalDeleted, finalRemovals);
+                }
+            });
+        });
     }
 
     @Override

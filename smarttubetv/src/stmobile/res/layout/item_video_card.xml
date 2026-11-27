@@ -125,6 +125,18 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toBottomOf="@id/video_thumbnail_frame" />
 
+        <CheckBox
+            android:id="@+id/video_select_box"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clickable="false"
+            android:focusable="false"
+            android:visibility="gone"
+            app:buttonTint="@color/mobile_color_on_surface"
+            app:layout_constraintBottom_toBottomOf="@id/video_overflow"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/video_thumbnail_frame" />
+
         <!-- One quiet meta line: "Channel · 1.2M views · 3 weeks ago" (falls back to channel). -->
         <TextView
             android:id="@+id/video_meta"

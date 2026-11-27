@@ -52,7 +52,8 @@ This repository is a fork (`xhemo/newtube`, branch `znipetube`) of `aleixrodrial
    - `smarttubetv/.../DownloadItem.java`, `DownloadOptions.java`, `DownloadJob.java`: deferred format resolution (`targetMaxHeight`) so each queued video resolves fresh URLs right when its turn comes
    - `common/.../AppDialogUtil.java`, `VideoMenuPresenter.java`, `MediaServiceManager.java`, `DownloadsBridge.java`: auto-enqueues video download when saved to a playlist, and deletes matching local download in background when removed from a playlist
 
-6. **Downloads Sorting, Drag-Reorder & List/Grid View**
-   - `smarttubetv/.../DownloadRegistry.java`: persists sort mode (`SORT_NEWEST`, `SORT_OLDEST`, `SORT_TITLE`, `SORT_CUSTOM`), custom drag order, and view mode (`VIEW_GRID`, `VIEW_LIST`)
+6. **Downloads Sorting, Shuffle, Drag-Reorder, Multi-Select & List/Grid View**
+   - `smarttubetv/.../DownloadRegistry.java`: persists sort mode (`SORT_NEWEST`, `SORT_OLDEST`, `SORT_TITLE`, `SORT_CUSTOM`, `SORT_SHUFFLE`), `shuffleOrder()`, custom drag order, and view mode (`VIEW_GRID`, `VIEW_LIST`)
    - `smarttubetv/.../DownloadMenu.java`: Move to top / up / down actions
-   - `smarttubetv/.../VideoCardAdapter.java`, `item_video_list.xml`, `MobileBrowseActivity.java`, `activity_mobile_browse.xml`: compact Downloads sort/view toolbar, 1-tap "Zuletzt" reset, List ↔ Grid toggle, gated `Sortieren`/`Fertig` reorder unlock toggle (prevents accidental dragging), storage usage summary (`DownloadsBridge.computeStorageSummary`), and `ItemTouchHelper` drag-and-drop reordering (also governs Next/Prev playback order)
+   - `smarttubetv/.../DownloadsBridge.java`: `computeStorageSummary()`, `listUpNextFor()`, `deleteBatch(downloadIds, removeFromPlaylists, callback)`
+   - `smarttubetv/.../VideoCardAdapter.java`, `item_video_list.xml`, `item_video_card.xml`, `MobileBrowseActivity.java`, `activity_mobile_browse.xml`: decluttered 3-mode Downloads bar (Normal: sort pill + 1-tap Shuffle + Grid/List toggle + overflow menu; Reorder mode: drag-to-reorder + Done; Multi-Select mode: select cards/All/Delete all with optional YouTube playlist removal), storage usage summary, and Download-folder Next/Prev + "Up next · Downloads" queue ordering
